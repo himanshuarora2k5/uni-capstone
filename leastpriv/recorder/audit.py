@@ -2,27 +2,21 @@
 
 While an AuditRecorder is active, every host name the process looks up (other than loopback) is
 written as one line in the `egress_proxy` format, and the lookup is blocked, so nothing leaves the
-machine. This only sees Python code in this process; the real recorder (an egress proxy in the
-sandbox network) is a later release (docs/ROADMAP.md, v0.3).
+machine. This only sees Python code in this process. For any program that honours HTTP(S)_PROXY use
+EgressProxy (proxy.py); the paper's full design puts the recorder in the sandbox network.
 """
 from __future__ import annotations
 
-import re
 import sys
 import threading
-from datetime import datetime, timezone
 from pathlib import Path
+
+from .lines import format_line, is_loopback, safe
 
 _WATCHED = ("socket.getaddrinfo", "socket.gethostbyname")
 _LOCK = threading.Lock()
 _ACTIVE: list["AuditRecorder"] = []
 _INSTALLED = False
-_SAFE = re.compile(r"[^A-Za-z0-9._\-]")
-
-
-def _is_loopback(host: str) -> bool:
-    return host in ("", "localhost", "::1") or host.startswith("127.")
-
 
 def _hook(event: str, args: tuple) -> None:
     if event not in _WATCHED or not _ACTIVE:
@@ -30,7 +24,7 @@ def _hook(event: str, args: tuple) -> None:
     host = args[0] if args else None
     if isinstance(host, bytes):
         host = host.decode("ascii", "replace")
-    if not isinstance(host, str) or _is_loopback(host):
+    if not isinstance(host, str) or is_loopback(host):
         return
     port = args[1] if len(args) > 1 else None
     if _ACTIVE[-1]._record(host, port):
@@ -49,16 +43,13 @@ class AuditRecorder:
     """Context manager. `lines` holds the recorded events; `out_path` (optional) gets them too."""
 
     def __init__(self, application: str, out_path: str | Path | None = None, block: bool = True):
-        self.application = _SAFE.sub("_", application) or "app"
+        self.application = safe(application) or "app"
         self.block = block
         self.lines: list[str] = []
         self._fh = open(out_path, "a", encoding="utf-8", newline="\n") if out_path else None
 
     def _record(self, host: str, port) -> bool:
-        now = datetime.now(timezone.utc)
-        stamp = now.strftime("%Y-%m-%dT%H:%M:%S") + f".{now.microsecond // 1000:03d}Z"
-        port_txt = str(port) if isinstance(port, int) else "-"
-        line = f"{stamp} {self.application} CONNECT {_SAFE.sub('_', host)}:{port_txt} recorded"
+        line = format_line(self.application, host, port, "recorded")
         with _LOCK:
             self.lines.append(line)
             if self._fh:
