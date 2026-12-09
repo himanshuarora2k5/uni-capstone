@@ -1,0 +1,12 @@
+# Render Blueprint: a free web service that serves the demo web app (commands are switched off when hosted).
+services:
+  - type: web
+    name: leastpriv-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: python -m leastpriv ui --host 0.0.0.0 --demo-only --no-browser
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
