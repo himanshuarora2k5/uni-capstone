@@ -11,15 +11,15 @@ tamper-evident log**.
 This repository is built so that each release **adds to** the previous one: the pieces below are real
 stages of the full system, not a throw-away demo. See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 
-## Status: v0.1.0 "walking skeleton"
+## Status: v0.2.0
 
 Everything below runs locally on files, with no cloud account.
 
-| Stage (paper section)              | In v0.1.0                                                                                   | Not yet (release)            |
+| Stage (paper section)              | In v0.2.0                                                                                   | Not yet (release)            |
 |------------------------------------|---------------------------------------------------------------------------------------------|------------------------------|
 | Log engine (4.2)                   | JSON format registry, parser with fallback, 4 formats: BSD syslog, Apache error, egress-proxy line, CloudTrail record | more formats, OCSF severity/time normalisation (v0.2) |
 | Integrity (4.3)                    | hash chain, anchor, verifier that names the first bad entry                                  | history-tree option, field-level provenance (v0.7) |
-| Sandbox and recorder (4.1)         | in-process stand-in recorder (Python audit hook) writing the same line format the proxy will | real egress proxy + sandbox (v0.3), AWS ECS Fargate + CloudTrail (v0.4) |
+| Sandbox and recorder (4.1)         | local egress proxy: records, passes through or enforces an approved contract; plus an in-process audit hook | container sandbox with no other route out (v0.3), AWS ECS Fargate + CloudTrail (v0.4) |
 | Contract generator (4.4)           | draft YAML contract from a verified log, reviewer approval step                              | IAM role via Access Analyzer + enforcement (v0.5) |
 | Drift detection (4.5)              | alert-only watcher; refuses a log that fails verification                                    | Prometheus metrics, Grafana alerts (v0.6), dashboard (v0.7) |
 | AI layer (4.6)                     | -                                                                                            | v0.8                          |
@@ -52,8 +52,13 @@ python -m leastpriv contract generate --log run.jsonl --app NAME -o contract.yam
 python -m leastpriv contract show contract.yaml
 python -m leastpriv contract approve contract.yaml --by "Reviewer Name"
 python -m leastpriv watch --contract contract.yaml --log prod.jsonl [--drift-out drift.jsonl]
-python -m leastpriv demo [--workdir DIR]
+python -m leastpriv demo [--workdir DIR] [--recorder audit|proxy]
+python -m leastpriv proxy --application NAME [--out sandbox.log] [--contract contract.yaml | --tunnel] [-- COMMAND ARGS]
 ```
+
+`proxy` starts the local egress proxy. With a command after `--` it runs that command with `HTTP_PROXY` / `HTTPS_PROXY`
+pointing at the proxy, then prints which destinations it tried to reach. Without `--contract` it only records (every
+request gets 403, nothing leaves); with an approved contract it lets the listed domains through and blocks the rest.
 
 Exit codes: `0` fine, `1` a finding (verification failed / drift found), `2` could not run (bad input, or the log
 did not verify when `watch` / `contract generate` needed it to). A walkthrough with the files in `samples/` is in
@@ -63,7 +68,8 @@ Experiments (each prints a table; `--json` for raw numbers):
 
 ```text
 python -m experiments.e3_integrity [--timing] [--source Linux_2k.log]   tamper detection (+ timing)
-python -m experiments.e6_pilot                                            coverage pilot on ShopApp-mini
+python -m experiments.e6_pilot [--recorder proxy]                         coverage pilot on ShopApp-mini
+python -m experiments.e2_formats --data loghub                            log normalisation vs Loghub ground truth
 ```
 
 ## Layout
@@ -77,12 +83,14 @@ tests/                unittest suite
 docs/                 ARCHITECTURE, ROADMAP, TASKS, DEMO, SETUP_GITHUB, PAPER_ALIGNMENT (CONTRIBUTING.md is in the root)
 ```
 
-## Honest limits of v0.1.0
+## Honest limits of v0.2.0
 
-- The recorder is a stand-in: it sees only DNS lookups made by Python code in the same process. It is not the
-  egress proxy and it does not see cloud actions; the demo's CloudTrail records are written by the demo script.
+- The proxy sees only programs that use it (`HTTP_PROXY` / `HTTPS_PROXY`). A program that ignores those variables, or uses
+  raw sockets, is invisible to it, so it is a recorder and a local guard rail, not a security boundary. HTTPS is
+  tunnelled, so only host and port are known. The audit hook sees only DNS lookups made by Python code in the same
+  process. Neither sees cloud actions; the demo's CloudTrail records are written by the demo script.
 - CloudTrail event names are not always identical to IAM action names (the full system uses IAM Access Analyzer for
-  that step); v0.1 builds the action as `service:EventName`.
+  that step); the contract builder uses `service:EventName`.
 - The OCSF attribute names used for the proxy and CloudTrail formats have not been checked against the schema yet
   (tracked in `docs/PAPER_ALIGNMENT.md`).
 - A hash chain alone cannot detect truncation or a full rewrite; that needs the anchor stored outside the log store.

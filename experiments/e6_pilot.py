@@ -1,7 +1,8 @@
 """E6 pilot: how much does each test-traffic source add to outbound-domain coverage?
 
 ShopApp-mini serves six routes and makes four outbound calls to reserved `.example` hosts. Its
-outbound lookups are recorded in-process (Python audit hook) as a stand-in for the egress proxy.
+outbound calls are recorded either in-process (Python audit hook, the default) or by the local
+egress proxy (--recorder proxy); both must give the same coverage.
 Four settings:  tests only | crawler only | tests + crawler | tests + crawler + user-added requests.
 
     coverage C = |S ∩ E| / |E| × 100%      S = domains seen, E = the four expected domains
@@ -18,8 +19,8 @@ import json
 import sys
 
 from leastpriv.demo import traffic
-from leastpriv.demo.shopapp_mini import EXPECTED_DOMAINS, ShopApp
-from leastpriv.recorder import AuditRecorder
+from leastpriv.demo.scenario import sandbox
+from leastpriv.demo.shopapp_mini import EXPECTED_DOMAINS
 
 SETTINGS = (
     ("Test requests only", ("tests",)),
@@ -30,8 +31,8 @@ SETTINGS = (
 _STEPS = {"tests": traffic.run_tests, "crawl": traffic.crawl, "user": traffic.user_added}
 
 
-def run_setting(steps: tuple[str, ...]) -> set[str]:
-    with ShopApp() as app, AuditRecorder("shopapp-mini") as rec:
+def run_setting(steps: tuple[str, ...], recorder: str = "audit") -> set[str]:
+    with sandbox(recorder) as (app, rec):
         for s in steps:
             _STEPS[s](app.base_url)
         return rec.domains_seen()
@@ -41,10 +42,10 @@ def coverage(seen: set[str], expected=EXPECTED_DOMAINS) -> float:
     return 100.0 * len(seen & set(expected)) / len(expected)
 
 
-def run() -> list[dict]:
+def run(recorder: str = "audit") -> list[dict]:
     rows = []
     for label, steps in SETTINGS:
-        seen = run_setting(steps)
+        seen = run_setting(steps, recorder)
         rows.append({"setting": label, "seen": sorted(seen),
                      "found": len(seen & EXPECTED_DOMAINS), "expected": len(EXPECTED_DOMAINS),
                      "coverage_percent": coverage(seen)})
@@ -54,8 +55,10 @@ def run() -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--recorder", choices=("audit", "proxy"), default="audit",
+                    help="how outbound calls are recorded (default: audit)")
     args = ap.parse_args(argv)
-    rows = run()
+    rows = run(args.recorder)
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0

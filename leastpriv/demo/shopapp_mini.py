@@ -7,14 +7,17 @@
     GET  /admin/export  -> outbound call to the analytics host   (not linked from any page)
     POST /webhook       -> outbound call to the notifications host (not linked from any page)
 
-The "outbound call" is only a DNS lookup of a reserved `.example` name. With a recorder active the
-lookup is recorded and blocked; without one it simply fails to resolve. No third-party server is
-ever contacted.
+The "outbound call" is one of two things, and in both nothing real is contacted:
+  * by default a DNS lookup of a reserved `.example` name (recorded and blocked by AuditRecorder;
+    without a recorder it simply fails to resolve);
+  * with `ShopApp(proxy_url=...)` a real HTTPS request sent through that proxy (EgressProxy), which
+    records the destination and answers 403.
 """
 from __future__ import annotations
 
 import socket
 import threading
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOSTS = {
@@ -32,11 +35,18 @@ _HOME = (
 )
 
 
-def call_out(host: str) -> None:
-    """Stand-in for an outbound call: look the name up and ignore the failure."""
+def call_out(host: str, proxy_url: str | None = None) -> None:
+    """Stand-in for an outbound call. Failures are ignored: the app never needs the answer."""
+    if proxy_url is None:
+        try:
+            socket.getaddrinfo(host, 443)
+        except OSError:
+            pass
+        return
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
     try:
-        socket.getaddrinfo(host, 443)
-    except OSError:
+        opener.open(f"https://{host}/", timeout=5).close()
+    except (OSError, ValueError):           # URLError and HTTPError are OSErrors
         pass
 
 
@@ -54,15 +64,15 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/":
             self._send(200, _HOME)
         elif path == "/products":
-            call_out(HOSTS["images"])
+            call_out(HOSTS["images"], self.server.proxy_url)
             self._send(200, "products", "text/plain")
         elif path == "/about":
             self._send(200, "about", "text/plain")
         elif path == "/checkout":
-            call_out(HOSTS["payments"])
+            call_out(HOSTS["payments"], self.server.proxy_url)
             self._send(200, "checkout", "text/plain")
         elif path == "/admin/export":
-            call_out(HOSTS["analytics"])
+            call_out(HOSTS["analytics"], self.server.proxy_url)
             self._send(200, "export", "text/plain")
         elif path == "/webhook":
             self._send(405, "use POST", "text/plain")
@@ -74,7 +84,7 @@ class _Handler(BaseHTTPRequestHandler):
         if length:
             self.rfile.read(length)
         if self.path.split("?", 1)[0] == "/webhook":
-            call_out(HOSTS["notifications"])
+            call_out(HOSTS["notifications"], self.server.proxy_url)
             self._send(200, "ok", "text/plain")
         else:
             self._send(404, "not found", "text/plain")
@@ -84,13 +94,21 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class ShopApp:
-    """Context manager that serves the app on 127.0.0.1 (random free port)."""
+    """Context manager that serves the app on 127.0.0.1 (random free port).
+
+    `proxy_url`: send the outbound calls through this HTTP proxy instead of looking names up.
+    """
+
+    def __init__(self, proxy_url: str | None = None):
+        self.proxy_url = proxy_url
 
     def __enter__(self) -> "ShopApp":
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         self._server.daemon_threads = True
+        self._server.proxy_url = self.proxy_url
         self.base_url = f"http://127.0.0.1:{self._server.server_address[1]}"
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05},
+                                        daemon=True)
         self._thread.start()
         return self
 

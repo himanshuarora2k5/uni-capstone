@@ -9,15 +9,17 @@ for a real sandbox identity (account id 000000000000 is fake). Nothing here touc
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import socket
 import tempfile
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from ..contract import dump, generate, load
 from ..integrity import read_anchor, read_entries, verify
 from ..pipeline import build_registry, ingest
-from ..recorder import AuditRecorder
+from ..recorder import AuditRecorder, EgressProxy
 from ..watcher import check_entries
 from . import traffic
 from .shopapp_mini import ShopApp
@@ -33,6 +35,24 @@ def _cloudtrail(path: Path, actions: list[tuple[str, str]]) -> None:
     path.write_text(json.dumps({"Records": records}, indent=2), encoding="utf-8")
 
 
+@contextlib.contextmanager
+def sandbox(recorder: str, path: Path | None = None, *, contract=None,
+            connect=None) -> Iterator[tuple[ShopApp, object]]:
+    """ShopApp-mini plus a recorder. `audit` = in-process hook; `proxy` = a real local proxy."""
+    if recorder == "audit":
+        with ShopApp() as app, AuditRecorder(APP, path) as rec:
+            yield app, rec
+    elif recorder == "proxy":
+        with EgressProxy(APP, path, contract=contract, connect=connect) as rec, ShopApp(proxy_url=rec.url) as app:
+            yield app, rec
+    else:
+        raise ValueError(f"unknown recorder '{recorder}' (use audit or proxy)")
+
+
+def _no_network(host: str, port: int) -> socket.socket:
+    raise OSError("the demo never connects out")
+
+
 def _prepare(workdir: str | Path | None) -> Path:
     if workdir is None:
         return Path(tempfile.mkdtemp(prefix="leastpriv-demo-"))
@@ -43,18 +63,23 @@ def _prepare(workdir: str | Path | None) -> Path:
     return wd
 
 
-def run_demo(workdir: str | Path | None = None, say: Callable[[str], None] = print) -> dict:
+def run_demo(workdir: str | Path | None = None, say: Callable[[str], None] = print,
+             recorder: str = "audit") -> dict:
+    if recorder not in ("audit", "proxy"):
+        raise ValueError(f"unknown recorder '{recorder}' (use audit or proxy)")
     wd = _prepare(workdir)
     (wd / "anchors").mkdir()            # stands for a place OUTSIDE the log store
     reg = build_registry()
     out: dict = {"workdir": str(wd)}
 
-    say(f"Working folder: {wd}\n")
+    say(f"Working folder: {wd}")
+    say("Recorder: " + ("local egress proxy (real HTTP/HTTPS requests go through it)" if recorder == "proxy"
+                        else "in-process audit hook (DNS lookups)") + "\n")
 
     # 1. sandbox run -------------------------------------------------------
     say("1. SANDBOX RUN  - ShopApp-mini gets test traffic (its own tests + a crawler)")
     proxy_log = wd / "sandbox_proxy.log"
-    with ShopApp() as app, AuditRecorder(APP, proxy_log) as rec:
+    with sandbox(recorder, proxy_log) as (app, rec):
         traffic.run_tests(app.base_url)
         crawled = traffic.crawl(app.base_url)
     say(f"   crawler visited: {', '.join(crawled)}")
@@ -86,7 +111,7 @@ def run_demo(workdir: str | Path | None = None, say: Callable[[str], None] = pri
     # 4. production + watcher ----------------------------------------------
     say("4. PRODUCTION - the same app now also receives real-user traffic; the watcher compares with the contract")
     prod_proxy = wd / "prod_proxy.log"
-    with ShopApp() as app, AuditRecorder(APP, prod_proxy):
+    with sandbox(recorder, prod_proxy) as (app, _rec):
         traffic.run_tests(app.base_url)
         traffic.crawl(app.base_url)
         traffic.user_added(app.base_url)
@@ -100,6 +125,17 @@ def run_demo(workdir: str | Path | None = None, say: Callable[[str], None] = pri
         say(f"   DRIFT  {kind:<13} {value}   x{n}")
     out["drift"] = [(k, v) for k, v, _ in report.unique()]
     say("")
+    if recorder == "proxy":
+        say("   ENFORCING - the proxy applies the approved contract to the same traffic (nothing real is contacted)")
+        with sandbox("proxy", None, contract=load(cpath), connect=_no_network) as (app, rec):
+            traffic.run_tests(app.base_url)
+            traffic.crawl(app.base_url)
+            traffic.user_added(app.base_url)
+        verdicts = rec.decisions()
+        for (dest, decision), n in sorted(verdicts.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+            say(f"   {decision.upper():<8} {dest}   x{n}")
+        out["blocked"] = sorted(d.rsplit(":", 1)[0] for (d, v) in verdicts if v == "blocked")
+        say("")
 
     # 5. tampering ---------------------------------------------------------
     say("5. TAMPERING - an attacker with write access to the log store tries to hide the drift")

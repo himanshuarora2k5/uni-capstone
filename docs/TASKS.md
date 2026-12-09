@@ -5,14 +5,14 @@ rarely collide. Swap lanes however you like; keep one named owner per lane so ev
 
 | Lane | Suggested owner | Owns (folders / files) | First pull request (small, new files only) |
 |------|-----------------|------------------------|--------------------------------------------|
-| Release manager and integration | Himanshu Arora | `cli.py`, `pipeline.py`, `docs/`, `.github/`, `CHANGELOG.md`, tags | Push v0.1.0, protect `main`, create issues (`docs/SETUP_GITHUB.md`) |
-| Log engine and formats | Pranav Sudhir | `leastpriv/engine/`, `leastpriv/formats/`, E2 runner | New format file `nginx_access.json` + tests (check each OCSF attribute name on schema.ocsf.io and write down which ones you verified) |
-| Integrity | Sanyam Bedi | `leastpriv/integrity/`, `experiments/e3_integrity.py` | `tests/test_integrity_random.py`: random tampering at random positions is always detected (fixed seed) |
-| Recorder | Rhythm Sharma | `leastpriv/recorder/`, `samples/` | Bigger CloudTrail sample (sqs, dynamodb, secretsmanager) + format tests; list what is missing for real IAM actions |
-| Contract and enforcer | Gurpreet Singh | `leastpriv/contract/` | `leastpriv/contract/diff.py`: compare two contracts (added/removed domains and actions) + tests |
-| Watcher and metrics | Vansham | `leastpriv/watcher/`, later the dashboard | `leastpriv/watcher/metrics.py`: render a `DriftReport` as Prometheus text format + tests |
+| Sandbox and recorder (paper 4.1, M1), and release manager | Himanshu Arora | `leastpriv/recorder/`, `cli.py`, `pipeline.py`, `docs/`, `.github/`, `CHANGELOG.md`, tags | Push v0.1.0, protect `main`, create issues (`docs/SETUP_GITHUB.md`) |
+| Log engine and formats (4.2, M2) | Sanyam Bedi | `leastpriv/engine/`, `leastpriv/formats/`, E2 runner | New format file `nginx_access.json` + tests (check each OCSF attribute name on schema.ocsf.io and write down which ones you verified) |
+| Integrity and provenance (4.3, M3) | Pranav Sudhir | `leastpriv/integrity/`, `experiments/e3_integrity.py` | `tests/test_integrity_random.py`: random tampering at random positions is always detected (fixed seed) |
+| Contract generator and enforcer (4.4, M4) | Vansham | `leastpriv/contract/` | `leastpriv/contract/diff.py`: compare two contracts (added/removed domains and actions) + tests |
+| Drift detection and dashboard (4.5, M5) | Gurpreet Singh | `leastpriv/watcher/`, later the dashboard | `leastpriv/watcher/metrics.py`: render a `DriftReport` as Prometheus text format + tests |
+| AI layer and benchmarks (4.6, M6) | Rhythm Sharma | `samples/`, `leastpriv/demo/`, `experiments/e6_pilot.py`; the AI layer when it is built | Bigger CloudTrail sample (sqs, dynamodb, secretsmanager) + format tests; list what is missing for real IAM actions |
 
-Names are taken from the paper's author list; the order is not a ranking.
+The lanes are the six member roles (M1 to M6) the team agreed while writing the paper; the paper section in the table describes that part. The order is not a ranking.
 
 ## First hour for everyone
 
@@ -31,17 +31,19 @@ Names are taken from the paper's author list; the order is not a ranking.
 - Never change the four shared data shapes in `docs/ARCHITECTURE.md` without telling everyone first.
 - Every pull request needs tests. No test, no merge.
 
-## Where the next releases need hands (v0.2.0)
+## Where the next releases need hands (after v0.2.0)
 
-Himanshu picks the order; each item is also an issue if you run `scripts/create_issues.sh`.
+v0.2.0 already has the E2 runner and the local egress proxy, so those are not tasks any more.
+Each person does the **starter** pull request in the table above first, then the follow-up below. Each item is also an
+issue if you run `scripts/create_issues.sh`.
 
-- **Pranav**: E2 runner on the three public Loghub samples (Linux, OpenSSH, Apache) with the ground-truth CSVs;
-  OCSF `severity` mapping and epoch `time`.
-- **Sanyam**: chain `fsync` option; verify-on-resume; a `leastpriv anchor` helper (print/compare); decide how the
-  anchor is stored outside the log store (second S3 bucket with object lock, or a second account).
-- **Rhythm**: design the egress proxy for v0.3 (one page: tool choice, record mode, line format it must write);
-  CloudTrail reader that fetches by identity and time window.
-- **Gurpreet**: `contract diff` command; contract review summary (plain text, deterministic); pattern rules for
-  domains (what `*` may and may not match).
-- **Vansham**: wire `metrics.py` into a `leastpriv watch --metrics-out FILE` option; Grafana alert rule draft.
-- **Himanshu**: LICENSE decision, branch protection, release notes for v0.1.0, AWS account and budget alarm.
+- **Sanyam**: follow-up: OCSF `severity` mapping for the Apache level and an epoch `time`; check every OCSF name used by
+  the proxy and CloudTrail formats on schema.ocsf.io and write down which ones you verified.
+- **Pranav**: follow-up: chain `fsync` option; verify-on-resume; a `leastpriv anchor` helper (print/compare); one page on
+  where the anchor should be stored outside the log store.
+- **Rhythm**: follow-up: run 3 real open-source apps' own tests through `leastpriv proxy` and compare with a source scan (a real, independent result for the paper).
+- **Vansham**: follow-up: expose `contract diff A B` in the CLI; deterministic plain-text summary in `contract show`;
+  pattern rules for domains (what `*` may and may not match).
+- **Gurpreet**: follow-up: `leastpriv watch --metrics-out FILE` using the metrics module from the starter PR; Grafana
+  alert rule draft.
+- **Himanshu**: recorder follow-ups (CloudTrail reader that filters records by identity and time window, from files first; extra proxy tests for odd requests: IPv6 hosts, ports, big bodies); the one-command sandbox run, the HTML report, release notes and tags, the AWS account and budget alarm.

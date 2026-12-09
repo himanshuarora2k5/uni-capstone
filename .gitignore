@@ -16,3 +16,6 @@ demo_ci/
 leastpriv-demo-*/
 *.chain.jsonl
 *.anchor
+
+# public Loghub samples used by E2 (download them yourself, do not commit)
+loghub/
