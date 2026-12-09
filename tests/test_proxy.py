@@ -1,16 +1,21 @@
 """The local egress proxy, tested offline: every upstream is a server on 127.0.0.1."""
 import socket
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from leastpriv.contract import Contract, ContractError
+from leastpriv.contract import Contract, ContractError, dump
+from leastpriv.demo import traffic
+from leastpriv.demo.scenario import run_demo, sandbox
+from leastpriv.demo.shopapp_mini import EXPECTED_DOMAINS, HOSTS, ShopApp
 from leastpriv.engine import Normaliser
 from leastpriv.pipeline import build_registry
 from leastpriv.recorder import EgressProxy
 from leastpriv.recorder.proxy import split_hostport
 
 from .helpers import TmpCase, read_lines
+from .test_cli import run
 
 
 class _Upstream(BaseHTTPRequestHandler):
@@ -206,3 +211,90 @@ class Enforcing(Base):
         entries = [{"i": i, "record": norm.normalise(ln)} for i, ln in enumerate(read_lines(out))]
         report = check_entries(c, entries)
         self.assertEqual([(k, v) for k, v, _ in report.unique()], [("domain", "evil.example")])
+
+
+class WithShopApp(Base):
+    def test_proxy_sees_exactly_what_the_audit_hook_saw(self):
+        with sandbox("proxy") as (app, rec):
+            traffic.run_tests(app.base_url)
+            traffic.crawl(app.base_url)
+        self.assertEqual(rec.domains_seen(), {HOSTS["images"], HOSTS["payments"]})
+        with sandbox("proxy") as (app, rec):
+            for step in (traffic.run_tests, traffic.crawl, traffic.user_added):
+                step(app.base_url)
+        self.assertEqual(rec.domains_seen(), set(EXPECTED_DOMAINS))
+        self.assertTrue(all(ln.endswith(":443 recorded") for ln in rec.raw_events()))
+
+    def test_unknown_recorder_name_is_rejected(self):
+        with self.assertRaises(ValueError):
+            with sandbox("nope"):
+                pass
+
+
+class Demo(TmpCase):
+    def test_demo_with_the_proxy_recorder(self):
+        out = run_demo(self.tmp / "d", say=lambda s: None, recorder="proxy")
+        self.assertEqual(out["drift"], [("cloud_action", "s3:PutObject"),
+                                        ("domain", "analytics.shopapp.example"),
+                                        ("domain", "notifications.shopapp.example")])
+        self.assertEqual(out["blocked"], ["analytics.shopapp.example", "notifications.shopapp.example"])
+        self.assertTrue(out["edit_detected"] and out["truncation_with_anchor_detected"])
+        self.assertFalse(out["truncation_without_anchor_detected"])
+
+    def test_demo_rejects_unknown_recorder(self):
+        with self.assertRaises(ValueError):
+            run_demo(self.tmp / "x", say=lambda s: None, recorder="nope")
+
+
+class Cli(Base):
+    def test_proxy_command_runs_a_child_through_the_proxy_and_summarises(self):
+        out_log = self.tmp / "run.log"
+        child = ("import os,urllib.request as u\n"
+                 "o=u.build_opener(u.ProxyHandler({'https':os.environ['HTTPS_PROXY']}))\n"
+                 "try: o.open('https://cmd.shopapp.example/',timeout=5)\n"
+                 "except OSError: pass\n")
+        code, out, _ = run("proxy", "--application", "shop", "--out", out_log, "--", sys.executable, "-c", child)
+        self.assertEqual(code, 0)
+        self.assertIn("recording only", out)
+        self.assertIn("cmd.shopapp.example:443", out)
+        self.assertIn("cmd.shopapp.example:443 recorded", read_lines(out_log)[0])
+
+    def test_failing_child_gives_exit_1_and_missing_command_gives_2(self):
+        code, _, _ = run("proxy", "--application", "shop", "--", sys.executable, "-c", "raise SystemExit(3)")
+        self.assertEqual(code, 1)
+        code, _, err = run("proxy", "--application", "shop", "--", "no-such-program-leastpriv")
+        self.assertEqual(code, 2)
+        self.assertIn("command not found", err)
+
+    def test_contract_must_be_approved_and_cannot_combine_with_tunnel(self):
+        draft = Contract(application="shop", allowed_domains=["a.example"])
+        path = self.tmp / "c.yaml"
+        dump(draft, path)
+        code, _, err = run("proxy", "--application", "shop", "--contract", path, "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 2)
+        self.assertIn("approved", err)
+        draft.approve("tester")
+        dump(draft, path)
+        code, _, err = run("proxy", "--application", "shop", "--contract", path, "--tunnel", "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 2)
+        code, out, _ = run("proxy", "--application", "shop", "--contract", path, "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 0)
+        self.assertIn("enforcing the approved contract", out)
+
+    def test_port_in_use_gives_exit_2(self):
+        with socket.socket() as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen()
+            code, _, err = run("proxy", "--application", "shop", "--port", str(busy.getsockname()[1]), "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 2)
+        self.assertIn("could not start", err)
+
+    def test_demo_command_with_proxy_recorder(self):
+        code, out, _ = run("demo", "--workdir", self.tmp / "d", "--recorder", "proxy")
+        self.assertEqual(code, 0)
+        self.assertIn("ENFORCING", out)
+        self.assertIn("BLOCKED", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

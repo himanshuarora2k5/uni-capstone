@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
-from pathlib import Path
+import time
 
 from . import __version__
 from .contract import Contract, ContractError, dump, generate, load
 from .engine import RegistryError
 from .integrity import ChainError, read_anchor, read_entries, verify
 from .pipeline import build_registry, ingest
+from .recorder import EgressProxy
 from .watcher import check_entries
 
 
@@ -129,9 +132,56 @@ def cmd_watch(args) -> int:
     return 1 if report.has_drift else 0
 
 
+def cmd_proxy(args) -> int:
+    command = list(args.command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if args.contract and args.tunnel:
+        print("error: --tunnel only applies when recording; with --contract the contract decides", file=sys.stderr)
+        return 2
+    contract = load(args.contract) if args.contract else None
+    try:
+        proxy = EgressProxy(args.application, args.out, contract=contract, tunnel=args.tunnel, port=args.port)
+        proxy.start()
+    except OSError as exc:
+        print(f"error: could not start the proxy on port {args.port}: {exc}", file=sys.stderr)
+        return 2
+    if contract is not None:
+        mode = f"enforcing the approved contract (by {contract.approved_by}): other destinations get 403"
+    elif args.tunnel:
+        mode = "recording and passing traffic through"
+    else:
+        mode = "recording only: every outbound request gets 403, nothing leaves"
+    code = 0
+    try:
+        print(f"proxy for '{proxy.application}' on {proxy.url}: {mode}")
+        if command:
+            try:
+                code = 0 if subprocess.run(command, env={**os.environ, **proxy.env()}).returncode == 0 else 1
+            except FileNotFoundError:
+                print(f"error: command not found: {command[0]}", file=sys.stderr)
+                code = 2
+        else:
+            print("point the program at it (HTTP_PROXY / HTTPS_PROXY), then press Ctrl-C to stop")
+            try:
+                while True:
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                print()
+    finally:
+        proxy.stop()
+    seen = proxy.decisions()
+    print(f"{len(proxy.raw_events())} outbound connection(s) seen, {len(seen)} distinct destination(s)")
+    for (dest, decision), n in sorted(seen.items()):
+        print(f"  {dest:<40} {decision:<9} x{n}")
+    if args.out:
+        print(f"lines written to {args.out}; next: python -m leastpriv ingest {args.out} --log <chain.jsonl>")
+    return code
+
+
 def cmd_demo(args) -> int:
     from .demo.scenario import run_demo
-    run_demo(args.workdir)
+    run_demo(args.workdir, recorder=args.recorder)
     return 0
 
 
@@ -184,7 +234,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("demo", help="run the whole pipeline on the ShopApp-mini sample application")
     s.add_argument("--workdir", help="folder for the demo files (must be empty or not exist yet)")
+    s.add_argument("--recorder", choices=("audit", "proxy"), default="audit",
+                   help="audit = in-process hook (default); proxy = real local egress proxy")
     s.set_defaults(func=cmd_demo)
+
+    s = sub.add_parser("proxy", help="run a local egress proxy that records (or enforces) outbound destinations",
+                       description="Run a local HTTP/HTTPS proxy. Programs that honour HTTP_PROXY / HTTPS_PROXY are recorded "
+                                   "as `egress_proxy` lines. Put the command to run after --, e.g.  "
+                                   "leastpriv proxy --application shop --out sandbox.log -- python -m pytest")
+    s.add_argument("--application", required=True, help="application name written into every line")
+    s.add_argument("--out", help="append the recorded lines to this file (feed it to `ingest`)")
+    s.add_argument("--port", type=int, default=0, help="port to listen on (default: a free one)")
+    s.add_argument("--contract", help="enforce this APPROVED contract: allowed domains pass, the rest get 403")
+    s.add_argument("--tunnel", action="store_true", help="when recording, also pass traffic through to the real servers")
+    s.add_argument("command", nargs=argparse.REMAINDER, help="program to run through the proxy (after --)")
+    s.set_defaults(func=cmd_proxy)
     return p
 
 
