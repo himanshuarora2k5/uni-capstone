@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[title]</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7c; --line:#dde2e9; --accent:#2457d6; --accent-ink:#ffffff;
+  --ok:#17794a; --ok-bg:#e3f4ea; --bad:#b3261e; --bad-bg:#fbe7e5; --warn:#8a5a00; --warn-bg:#fff1d6; --info:#2457d6; --info-bg:#e6edfc;
+  --cloud:#6b3fa0; --cloud-bg:#efe6fa; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#10151c; --card:#181f29; --ink:#e6ebf2; --muted:#93a1b3; --line:#2a3441; --accent:#6f95ff; --accent-ink:#0c1220;
+  --ok:#59d08e; --ok-bg:#12301f; --bad:#ff8a80; --bad-bg:#3a1714; --warn:#f0c060; --warn-bg:#352a0e; --info:#8fb0ff; --info-bg:#172544;
+  --cloud:#c6a3f5; --cloud-bg:#2a1d3d;}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+.brand{flex:1 1 360px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:12.5px;color:var(--muted);background:var(--bg)}
+.chip b{color:var(--ink);font-weight:600}
+.chip.good{background:var(--ok-bg);border-color:transparent;color:var(--ok)} .chip.good b{color:var(--ok)}
+.chip.bad{background:var(--bad-bg);border-color:transparent;color:var(--bad)} .chip.bad b{color:var(--bad)}
+nav{display:flex;gap:6px;padding:10px 20px 0;overflow-x:auto;max-width:1180px;margin:0 auto}
+nav button{flex:0 0 auto;background:transparent;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;padding:9px 16px;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+nav button .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px;margin-right:7px}
+nav button.done .n{background:var(--ok);color:#fff}
+nav button.active{background:var(--card);border-color:var(--line);color:var(--ink)}
+main{max-width:1180px;margin:0 auto;padding:0 20px 40px}
+.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:0 12px 12px 12px;padding:20px}
+.panel.active{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--card);margin-bottom:16px}
+.card:last-child{margin-bottom:0}
+h2{margin:0 0 6px;font-size:16px}
+h3{margin:14px 0 6px;font-size:14px}
+p{margin:6px 0}
+.muted{color:var(--muted)} small,.small{font-size:12.5px;color:var(--muted)}
+.mono{font-family:var(--mono);font-size:13px;word-break:break-all}
+button.btn{background:var(--accent);color:var(--accent-ink);border:none;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button.btn.danger{background:var(--bad);color:#fff}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+button.link{background:none;border:none;color:var(--bad);cursor:pointer;font:inherit;font-size:12.5px;padding:0 0 0 8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+input[type=text],textarea{flex:1 1 180px;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+textarea{width:100%;min-height:84px;font-family:var(--mono);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--line);padding:6px 8px}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.feed{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.feed table th{position:sticky;top:0;background:var(--card)}
+tr.new{animation:flash 1.4s ease-out}
+@keyframes flash{from{background:var(--info-bg)}to{background:transparent}}
+.badge{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
+.badge.recorded{background:var(--info-bg);color:var(--info)}
+.badge.allowed{background:var(--ok-bg);color:var(--ok)}
+.badge.blocked{background:var(--bad-bg);color:var(--bad)}
+.badge.observed{background:var(--cloud-bg);color:var(--cloud)}
+.badge.draft{background:var(--warn-bg);color:var(--warn)} .badge.approved{background:var(--ok-bg);color:var(--ok)}
+.empty{color:var(--muted);padding:18px;text-align:center}
+.stat{display:flex;gap:18px;margin:8px 0 12px;flex-wrap:wrap}
+.stat div{font-size:12.5px;color:var(--muted)} .stat b{display:block;font-size:22px;color:var(--ink);line-height:1.1}
+ul.items{list-style:none;padding:0;margin:6px 0}
+ul.items li{padding:6px 0;border-bottom:1px solid var(--line)}
+.alert{border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px}
+.alert.good{background:var(--ok-bg);color:var(--ok)} .alert.bad{background:var(--bad-bg);color:var(--bad)}
+.alert.info{background:var(--info-bg);color:var(--info)} .alert.warn{background:var(--warn-bg);color:var(--warn)}
+.verdict{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:700px){.verdict{grid-template-columns:1fr}}
+.verdict .alert{margin:0}
+.verdict .alert b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:none;padding:7px 14px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.45 var(--mono);margin:8px 0;max-height:320px}
+details summary{cursor:pointer;font-weight:600}
+ol.tour{padding-left:20px;margin:6px 0} ol.tour li{margin:5px 0}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);font-size:12.5px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;display:none;max-width:90vw;z-index:9}
+.hash{font-family:var(--mono);font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>[title]</h1>
+    <p>Record what an application really does, turn it into a least-privilege contract, enforce it, and keep tamper-evident proof.</p>
+  </div>
+  <div class="chips" id="chips"></div>
+  <button class="btn alt" id="reset">Reset</button>
+</header>
+<nav id="nav">
+  <button data-tab="record" class="active"><span class="n">1</span>Record</button>
+  <button data-tab="contract"><span class="n">2</span>Contract</button>
+  <button data-tab="enforce"><span class="n">3</span>Enforce</button>
+  <button data-tab="evidence"><span class="n">4</span>Evidence</button>
+  <button data-tab="reader"><span class="n">+</span>Log reader</button>
+</nav>
+<main>
+
+<!-- 1 RECORD -->
+<section class="panel active" id="tab-record">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>The application under test</h2>
+        <p class="small">ShopApp-mini is a small web shop whose code calls outside services (images, payments, analytics, notifications). The recorder is not told which ones. Feed it traffic and watch what it reaches for.</p>
+        <div data-traffic="sandbox"></div>
+      </div>
+      <div class="card" id="exec-card">
+        <h2>Run any real program through the recorder</h2>
+        <p class="small" id="exec-note">The command runs on this computer with the recorder set as its proxy. Nothing leaves: each destination is recorded and refused.</p>
+        <div class="row"><input type="text" id="exec-cmd" value="curl https://github.com" spellcheck="false"><button class="btn" id="exec-run">Run</button></div>
+        <p class="small">Try: <span class="mono">curl https://github.com</span> or <span class="mono">python -c "import urllib.request as u; u.urlopen('https://pypi.org')"</span></p>
+        <pre id="exec-out" style="display:none"></pre>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Live recording</h2>
+        <div class="stat"><div><b id="st-dest">0</b>distinct destinations</div><div><b id="st-ev">0</b>events recorded</div></div>
+        <div class="feed"><table><thead><tr><th>Time</th><th>Type</th><th>Destination / action</th><th>Result</th></tr></thead><tbody id="feed-sandbox"></tbody></table><div class="empty" id="empty-sandbox">Nothing recorded yet. Click a button on the left.</div></div>
+      </div>
+      <div class="card">
+        <details open><summary>Guided tour (about 3 minutes)</summary>
+          <ol class="tour">
+            <li><b>Record:</b> click “Run its own tests”. One destination appears. Then “Crawl every linked page”: a second one. The tests and the crawler never reach every route.</li>
+            <li><b>Contract:</b> draft a contract from what was seen. Only those destinations are in it. Remove anything you do not trust, then approve it as a named person.</li>
+            <li><b>Enforce:</b> start production in alert-only mode and click “Simulate real users”. Two destinations nobody tested show up as drift.</li>
+            <li>Switch to <b>Block</b> and repeat: the same two are refused.</li>
+            <li><b>Evidence:</b> every event is in a hash-chained log. Edit an entry, or delete the last three, and see which check catches it.</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 CONTRACT -->
+<section class="panel" id="tab-contract">
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Draft from the recording</h2>
+        <p class="small">The draft lists exactly the destinations and cloud actions seen in the verified evidence log, nothing more. A person reviews it before anything is enforced.</p>
+        <div class="btns"><button class="btn" id="btn-draft">Draft contract from the recording</button></div>
+        <p class="small" id="draft-msg"></p>
+      </div>
+      <div class="card" id="approve-card">
+        <h2>Review and approve</h2>
+        <p class="small">Remove anything that should not be allowed (while it is a draft), then approve under your name. Enforcement refuses a contract nobody approved.</p>
+        <div class="row"><input type="text" id="by" placeholder="Reviewer name" value=""><button class="btn" id="btn-approve" disabled>Approve contract</button></div>
+        <div id="start-box" style="display:none">
+          <h3>Start production with this contract</h3>
+          <div class="btns"><button class="btn alt" data-start="alert">Alert only (watch and flag)</button><button class="btn" data-start="block">Block (enforce)</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h2>Contract <span id="c-badge"></span></h2><div id="contract-box"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 ENFORCE -->
+<section class="panel" id="tab-enforce">
+  <div id="enforce-locked" class="alert info">Approve a contract on the Contract tab, then start production. Until then there is nothing to enforce.</div>
+  <div id="enforce-live" style="display:none">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Production traffic</h2>
+          <p class="small">The same app now also gets traffic nobody tested. Choose what happens to anything outside the contract.</p>
+          <div class="seg" id="mode-seg"><button data-mode="alert">Alert only</button><button data-mode="block">Block</button></div>
+          <p class="small" id="mode-note"></p>
+          <div data-traffic="production"></div>
+        </div>
+        <div class="card"><h2>Drift against the contract</h2><div id="drift-box"></div></div>
+      </div>
+      <div>
+        <div class="card">
+          <h2>Live production feed</h2>
+          <div class="stat"><div><b id="st-prod">0</b>events</div><div><b id="st-blocked">0</b>blocked</div></div>
+          <div class="feed"><table><thead><tr><th>Time</th><th>Type</th><th>Destination / action</th><th>Result</th></tr></thead><tbody id="feed-production"></tbody></table><div class="empty" id="empty-production">No production traffic yet.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 EVIDENCE -->
+<section class="panel" id="tab-evidence">
+  <div class="card">
+    <h2>Is the evidence log intact?</h2>
+    <p class="small">Every event is stored with a hash that depends on the one before it. The anchor (the latest hash) is kept in a separate place that the log's writer cannot silently change.</p>
+    <div class="verdict" id="verdict"></div>
+    <p id="verdict-note" class="small"></p>
+  </div>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Play the attacker</h2>
+        <p class="small">You have write access to the log store. Try to hide something.</p>
+        <div class="row"><input type="text" id="tamper-idx" value="1" style="max-width:90px" aria-label="entry number"><button class="btn danger" data-tamper="edit">Edit this entry</button></div>
+        <div class="btns">
+          <button class="btn danger" data-tamper="truncate">Delete the last 3 entries</button>
+          <button class="btn danger" data-tamper="rewrite">Rewrite history (recompute hashes)</button>
+        </div>
+        <div class="btns"><button class="btn" id="btn-restore" disabled>Restore the original log</button></div>
+        <p class="small" id="tamper-msg"></p>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Log entries <small id="chain-count"></small></h2>
+        <div class="feed"><table><thead><tr><th>#</th><th>Hash</th><th>Format</th><th>Event</th></tr></thead><tbody id="chain-rows"></tbody></table><div class="empty" id="empty-chain">The log is empty.</div></div>
+        <p class="small">Head: <span class="hash" id="head"></span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LOG READER -->
+<section class="panel" id="tab-reader">
+  <div class="card">
+    <h2>Read any log line</h2>
+    <p class="small">Paste one line from any log. If a registered format matches, it becomes a structured, OCSF-shaped event. If none matches, the line is kept unchanged (nothing is ever dropped).</p>
+    <textarea id="line" spellcheck="false" placeholder="Paste a log line here"></textarea>
+    <div class="btns">
+      <button class="btn" id="btn-read">Read this line</button>
+      <button class="btn alt" data-sample="0">Linux syslog</button>
+      <button class="btn alt" data-sample="1">OpenSSH</button>
+      <button class="btn alt" data-sample="2">Apache error</button>
+      <button class="btn alt" data-sample="3">Proxy line</button>
+      <button class="btn alt" data-sample="4">CloudTrail</button>
+      <button class="btn alt" data-sample="5">Unknown format</button>
+    </div>
+    <div id="read-out"></div>
+  </div>
+</section>
+</main>
+<footer>
+  This demo never connects to the internet: every outside name the application asks for is recorded and then refused, or, when enforcing, allowed or blocked by the contract. Limits: the recorder sees only programs that use proxy settings, HTTPS is tunnelled (host and port are known, content is not), and the cloud actions here are simulated (no AWS account is connected).
+</footer>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SID = (() => {
+  const mk = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  try { let s = sessionStorage.getItem("sid"); if (!s) { s = mk(); sessionStorage.setItem("sid", s); } return s; } catch (e) { return mk(); }
+})();
+let S = null, feed = [], last = 0, tab = "record", busy = false, chainSeen = 0;
+
+async function api(path, body) {
+  const r = await fetch("/api/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {"X-Session": SID, "Content-Type": "application/json"},
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = "none"), 5000);
+}
+async function act(fn) { try { await fn(); await tick(true); } catch (e) { toast(e.message); } }
+
+/* ---------- traffic buttons (same block on Record and Enforce) ---------- */
+const TRAFFIC = `
+  <div class="btns">
+    <button class="btn" data-act="traffic" data-kind="tests">Run its own tests</button>
+    <button class="btn" data-act="traffic" data-kind="crawl">Crawl every linked page</button>
+    <button class="btn" data-act="traffic" data-kind="users">Simulate real users</button>
+  </div>
+  <div class="row"><input type="text" data-in="host" placeholder="any host, e.g. api.example.com" spellcheck="false"><button class="btn alt" data-act="call">Make the app contact it</button></div>
+  <div class="row"><input type="text" data-in="action" value="s3:GetObject" spellcheck="false"><button class="btn alt" data-act="cloud">Add cloud action (simulated)</button></div>`;
+document.querySelectorAll("[data-traffic]").forEach((el) => (el.innerHTML = TRAFFIC));
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  const box = b.closest("[data-traffic]");
+  const val = (n) => box.querySelector(`[data-in=${n}]`).value;
+  const kind = b.dataset.act;
+  if (kind === "traffic") act(() => api("traffic", {kind: b.dataset.kind}));
+  else if (kind === "call") act(() => api("traffic", {kind: "call", host: val("host")}));
+  else if (kind === "cloud") act(() => api("cloud", {action: val("action")}));
+  else if (kind === "remove") act(() => api("contract/remove", {kind: b.dataset.kind, value: b.dataset.value}));
+});
+
+/* ---------- tabs ---------- */
+function showTab(name) {
+  tab = name;
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
+  tick(true);
+}
+$("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
+
+/* ---------- rendering ---------- */
+const hhmmss = (iso) => (iso || "").slice(11, 23);
+function row(e, fresh) {
+  return `<tr class="${fresh ? "new" : ""}"><td class="mono">${esc(hhmmss(e.time))}</td><td>${e.kind === "cloud" ? "cloud action" : "network"}</td><td class="mono">${esc(e.target)}</td><td><span class="badge ${esc(e.decision)}">${esc(e.decision)}</span></td></tr>`;
+}
+function renderFeed(phase, fresh) {
+  const rows = feed.filter((e) => e.phase === phase);
+  const body = $("feed-" + phase);
+  body.innerHTML = rows.slice(-200).map((e) => row(e, fresh && e.n > last - fresh)).join("");
+  $("empty-" + phase).style.display = rows.length ? "none" : "block";
+  const wrap = body.closest(".feed"); wrap.scrollTop = wrap.scrollHeight;
+  return rows;
+}
+function renderAll(newCount) {
+  const sand = renderFeed("sandbox", newCount), prod = renderFeed("production", newCount);
+  $("st-dest").textContent = new Set(sand.filter((e) => e.kind === "network").map((e) => e.target)).size;
+  $("st-ev").textContent = sand.length;
+  $("st-prod").textContent = prod.length;
+  $("st-blocked").textContent = prod.filter((e) => e.decision === "blocked").length;
+}
+function chip(label, value, cls) { return `<span class="chip ${cls || ""}">${esc(label)} <b>${esc(value)}</b></span>`; }
+function renderState() {
+  const c = S.contract;
+  $("chips").innerHTML =
+    chip("phase", S.phase === "sandbox" ? "recording" : "production " + (S.mode === "block" ? "(blocking)" : "(alert only)")) +
+    chip("contract", c ? c.status : "none", c && c.status === "approved" ? "good" : "") +
+    chip("events", S.events) +
+    chip("log", S.tampered ? "tampered" : S.chain_entries + " entries", S.tampered ? "bad" : "");
+  const done = {record: S.events > 0, contract: c && c.status === "approved", enforce: S.phase === "production", evidence: S.chain_entries > 0 && !S.tampered};
+  document.querySelectorAll("#nav button[data-tab]").forEach((b) => b.classList.toggle("done", !!done[b.dataset.tab]));
+  $("exec-card").style.display = "";
+  $("exec-run").disabled = $("exec-cmd").disabled = !S.allow_exec;
+  $("exec-note").textContent = S.allow_exec
+    ? "The command runs on this computer with the recorder set as its proxy. Nothing leaves: each destination is recorded and refused."
+    : "Running commands is switched off on this hosted copy. Run the app on your own computer (python -m leastpriv ui) to use it.";
+  renderContract(c);
+  renderEnforce();
+}
+function renderContract(c) {
+  const box = $("contract-box");
+  $("c-badge").innerHTML = c ? `<span class="badge ${c.status}">${esc(c.status)}</span>` : "";
+  $("btn-approve").disabled = !c || c.status !== "draft" || S.phase !== "sandbox";
+  $("btn-draft").disabled = S.phase !== "sandbox" || (c && c.status === "approved");
+  $("start-box").style.display = c && c.status === "approved" && S.phase === "sandbox" ? "block" : "none";
+  if (!c) { box.innerHTML = `<p class="muted">No contract yet. Record some traffic, then draft one.</p>`; return; }
+  const draft = c.status === "draft", ev = c.evidence || {};
+  const li = (kind, v, n) => `<li><span class="mono">${esc(v)}</span> <small>seen ${n ?? 0}x</small>${draft ? `<button class="link" data-act="remove" data-kind="${kind}" data-value="${esc(v)}">remove</button>` : ""}</li>`;
+  box.innerHTML = `
+    <p class="small">Application <b>${esc(c.application)}</b> · built from ${esc(c.source.events)} events · log head <span class="hash">${esc((c.source.log_head || "").slice(0, 12))}</span>${c.approved_by ? ` · approved by <b>${esc(c.approved_by)}</b>` : ""}</p>
+    <h3>Allowed destinations (${c.allowed_domains.length})</h3>
+    <ul class="items">${c.allowed_domains.map((d) => li("domain", d, (ev.domains || {})[d])).join("") || "<li class='muted'>none</li>"}</ul>
+    <h3>Allowed cloud actions (${c.allowed_actions.length})</h3>
+    <ul class="items">${c.allowed_actions.map((a) => li("action", a, (ev.actions || {})[a])).join("") || "<li class='muted'>none</li>"}</ul>
+    <details><summary>The contract as a file</summary><pre>${esc(c.yaml)}</pre></details>`;
+}
+function renderEnforce() {
+  const live = S.phase === "production";
+  $("enforce-locked").style.display = live ? "none" : "block";
+  $("enforce-live").style.display = live ? "block" : "none";
+  if (!live) return;
+  document.querySelectorAll("#mode-seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === S.mode));
+  $("mode-note").textContent = S.mode === "block"
+    ? "Block: anything outside the contract is refused at the proxy and logged as blocked."
+    : "Alert only: nothing is stopped; anything outside the contract is flagged below.";
+  const d = S.drift, box = $("drift-box");
+  if (!d || !d.unique.length) {
+    box.innerHTML = `<div class="alert good">No drift: everything seen in production so far is covered by the contract${d ? " (" + d.checked + " events checked)" : ""}.</div>`;
+  } else {
+    box.innerHTML = `<div class="alert bad"><b>${d.unique.length} item(s) outside the contract</b> (${d.checked} events checked)</div>` +
+      `<ul class="items">${d.unique.map((u) => `<li><span class="badge blocked">DRIFT</span> ${u.type === "domain" ? "destination" : "cloud action"} <span class="mono">${esc(u.value)}</span> <small>x${u.count}</small></li>`).join("")}</ul>`;
+  }
+}
+const EXPLAIN = {
+  edit: "Both checks fail: the edited entry no longer matches the hash stored with it, and the log names the first bad entry.",
+  truncate: "The chain check still passes, because what remains is a valid chain. Only the anchor, stored outside the log, notices that the end is missing.",
+  rewrite: "The chain check passes again, because the attacker recomputed every hash. The anchor, kept outside the log store, no longer matches the new head."
+};
+function renderEvidence(c) {
+  const box = (title, r, none) => !r ? `<div class="alert info"><b>${title}</b>${none}</div>` :
+    `<div class="alert ${r.ok ? "good" : "bad"}"><b>${title}</b>${esc(r.text)}</div>`;
+  $("verdict").innerHTML = box("Chain check", c.chain_check, "Nothing logged yet.") + box("Anchor check", c.anchor_check, "No anchor yet.");
+  $("verdict-note").textContent = c.tampered ? EXPLAIN[c.tampered] : "Intact: both checks pass.";
+  $("chain-count").textContent = c.entries ? `(${c.entries} entries, newest 80 shown)` : "";
+  $("empty-chain").style.display = c.rows.length ? "none" : "block";
+  $("chain-rows").innerHTML = c.rows.map((r) => `<tr><td>${esc(r.i)}</td><td class="hash">${esc(r.hash)}</td><td>${esc(r.format)}</td><td class="mono">${esc(r.summary)}</td></tr>`).join("");
+  $("head").textContent = c.head || "-";
+  $("btn-restore").disabled = !c.tampered;
+}
+
+/* ---------- polling ---------- */
+async function tick(force) {
+  if (busy && !force) return;
+  busy = true;
+  try {
+    const before = last;
+    const ev = await api("events?since=" + last);
+    if (ev.events.length) { feed = feed.concat(ev.events); last = feed[feed.length - 1].n; }
+    S = await api("state");
+    renderAll(last - before);
+    renderState();
+    if (tab === "evidence") renderEvidence(await api("chain"));
+  } catch (e) { /* server stopped or restarting: keep the page as it is */ }
+  finally { busy = false; }
+}
+setInterval(() => { if (!document.hidden) tick(false); }, 800);
+
+/* ---------- other controls ---------- */
+$("btn-draft").onclick = () => act(async () => { await api("contract/draft", {}); $("draft-msg").textContent = ""; });
+$("btn-approve").onclick = () => act(() => api("contract/approve", {by: $("by").value}));
+document.querySelectorAll("[data-start]").forEach((b) => (b.onclick = () => act(async () => { await api("production", {mode: b.dataset.start}); showTab("enforce"); })));
+document.querySelectorAll("#mode-seg button").forEach((b) => (b.onclick = () => act(() => api("mode", {mode: b.dataset.mode}))));
+document.querySelectorAll("[data-tamper]").forEach((b) => (b.onclick = () => act(async () => {
+  const r = await api("tamper", {kind: b.dataset.tamper, index: parseInt($("tamper-idx").value, 10)});
+  $("tamper-msg").textContent = r.what;
+})));
+$("btn-restore").onclick = () => act(async () => { await api("restore", {}); $("tamper-msg").textContent = "Original log restored."; });
+$("reset").onclick = () => { if (confirm("Clear everything and start again?")) act(async () => { await api("reset", {}); feed = []; last = 0; $("exec-out").style.display = "none"; $("tamper-msg").textContent = ""; }); };
+$("exec-run").onclick = () => act(async () => {
+  $("exec-run").disabled = true;
+  try {
+    const r = await api("exec", {command: $("exec-cmd").value});
+    const out = $("exec-out"); out.style.display = "block";
+    out.textContent = (r.output || "(no output)") + "\n[exit " + (r.exit === null ? "timeout" : r.exit) + "; " + r.new + " new event(s) recorded]";
+  } finally { $("exec-run").disabled = !(S && S.allow_exec); }
+});
+const SAMPLES = [
+  "Jun 14 15:16:01 combo sshd(pam_unix)[19939]: authentication failure; logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=218.188.2.4",
+  "Dec 10 06:55:46 LabSZ sshd[24200]: Invalid user webmaster from 173.234.31.186",
+  "[Thu Jun 09 06:07:04 2005] [notice] LDAP: Built with OpenLDAP LDAP SDK",
+  "2026-11-28T10:00:00.000Z shopapp-mini CONNECT payments.shopapp.example:443 recorded",
+  '{"eventTime":"2026-01-01T00:00:00Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"ap-south-1","userIdentity":{"arn":"arn:aws:sts::000000000000:assumed-role/shopapp-sandbox/session"}}',
+  "this line looks like nothing any registered format knows"
+];
+document.querySelectorAll("[data-sample]").forEach((b) => (b.onclick = () => { $("line").value = SAMPLES[+b.dataset.sample]; $("btn-read").click(); }));
+$("btn-read").onclick = () => act(async () => {
+  const r = await api("normalise", {line: $("line").value});
+  const fb = r.format === "fallback";
+  $("read-out").innerHTML = `<div class="alert ${fb ? "warn" : "good"}">${fb ? "No registered format matched. The line is kept unchanged (fallback), nothing is lost." : "Matched format <b>" + esc(r.format) + "</b>."}</div><pre>${esc(JSON.stringify(r, null, 2))}</pre>`;
+});
+tick(true);
+</script>
+</body>
+</html>

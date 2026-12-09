@@ -179,6 +179,16 @@ def cmd_proxy(args) -> int:
     return code
 
 
+def cmd_ui(args) -> int:
+    from .ui.server import serve
+    port = args.port if args.port is not None else int(os.environ.get("PORT", "8765"))
+    try:
+        return serve(args.host, port, demo_only=args.demo_only, open_browser=not args.no_browser)
+    except OSError as exc:
+        print(f"error: could not start the web UI on {args.host}:{port}: {exc}", file=sys.stderr)
+        return 2
+
+
 def cmd_demo(args) -> int:
     from .demo.scenario import run_demo
     run_demo(args.workdir, recorder=args.recorder)
@@ -237,6 +247,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--recorder", choices=("audit", "proxy"), default="audit",
                    help="audit = in-process hook (default); proxy = real local egress proxy")
     s.set_defaults(func=cmd_demo)
+
+    s = sub.add_parser("ui", help="open the web UI: record, contract, enforce and evidence log in a browser",
+                       description="Serve the web UI. On your own computer it also lets you type a command and watch "
+                                   "where it tries to connect. With --host 0.0.0.0 (hosting) command running is off.")
+    s.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1; use 0.0.0.0 when hosting)")
+    s.add_argument("--port", type=int, help="port (default: $PORT if set, else 8765)")
+    s.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    s.add_argument("--demo-only", action="store_true", help="never allow running commands, even locally")
+    s.set_defaults(func=cmd_ui)
 
     s = sub.add_parser("proxy", help="run a local egress proxy that records (or enforces) outbound destinations",
                        description="Run a local HTTP/HTTPS proxy. Programs that honour HTTP_PROXY / HTTPS_PROXY are recorded "
