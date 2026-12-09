@@ -200,6 +200,26 @@ class Enforcing(Base):
                                          ("img.cdn.shopapp.example:80", "allowed"): 1,
                                          ("evil.example:443", "blocked"): 1})
 
+    def test_a_running_proxy_can_switch_between_recording_and_enforcing(self):
+        c = self.approved(["ok.shopapp.example"])
+        with EgressProxy("shop", connect=self.connect) as p:
+            first = self.talk(p, b"CONNECT evil.example:443 HTTP/1.1\r\n\r\n")        # recording: nothing leaves
+            p.set_contract(c)
+            ok = self.talk(p, b"GET http://ok.shopapp.example/ HTTP/1.1\r\n\r\n")
+            bad = self.talk(p, b"CONNECT evil.example:443 HTTP/1.1\r\n\r\n")
+            p.set_contract(None)
+            again = self.talk(p, b"CONNECT evil.example:443 HTTP/1.1\r\n\r\n")
+            with self.assertRaises(ContractError):                                       # a draft is still refused
+                p.set_contract(Contract(application="app", allowed_domains=["x.example"]))
+        self.assertTrue(first.startswith(b"HTTP/1.1 403"))
+        self.assertIn(b"upstream says hi", ok)
+        self.assertTrue(bad.startswith(b"HTTP/1.1 403"))
+        self.assertTrue(again.startswith(b"HTTP/1.1 403"))
+        self.assertEqual([h for h, _ in self.dialled], ["ok.shopapp.example"])
+        self.assertEqual(p.decisions(), {("evil.example:443", "recorded"): 2,
+                                         ("ok.shopapp.example:80", "allowed"): 1,
+                                         ("evil.example:443", "blocked"): 1})
+
     def test_blocked_lines_feed_the_watcher_as_drift(self):
         from leastpriv.watcher import check_entries
         c = self.approved(["ok.shopapp.example"])

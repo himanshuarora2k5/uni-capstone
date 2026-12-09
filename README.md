@@ -11,18 +11,18 @@ tamper-evident log**.
 This repository is built so that each release **adds to** the previous one: the pieces below are real
 stages of the full system, not a throw-away demo. See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 
-## Status: v0.2.0
+## Status: v0.3.0
 
 Everything below runs locally on files, with no cloud account.
 
-| Stage (paper section)              | In v0.2.0                                                                                   | Not yet (release)            |
+| Stage (paper section)              | In v0.3.0                                                                                   | Not yet (release)            |
 |------------------------------------|---------------------------------------------------------------------------------------------|------------------------------|
-| Log engine (4.2)                   | JSON format registry, parser with fallback, 4 formats: BSD syslog, Apache error, egress-proxy line, CloudTrail record | more formats, OCSF severity/time normalisation (v0.2) |
-| Integrity (4.3)                    | hash chain, anchor, verifier that names the first bad entry                                  | history-tree option, field-level provenance (v0.7) |
-| Sandbox and recorder (4.1)         | local egress proxy: records, passes through or enforces an approved contract; plus an in-process audit hook | container sandbox with no other route out (v0.3), AWS ECS Fargate + CloudTrail (v0.4) |
-| Contract generator (4.4)           | draft YAML contract from a verified log, reviewer approval step                              | IAM role via Access Analyzer + enforcement (v0.5) |
-| Drift detection (4.5)              | alert-only watcher; refuses a log that fails verification                                    | Prometheus metrics, Grafana alerts (v0.6), dashboard (v0.7) |
-| AI layer (4.6)                     | -                                                                                            | v0.8                          |
+| Log engine (4.2)                   | JSON format registry, parser with fallback, 4 formats: BSD syslog, Apache error, egress-proxy line, CloudTrail record | more formats, OCSF severity/time normalisation (v0.4) |
+| Integrity (4.3)                    | hash chain, anchor, verifier that names the first bad entry                                  | history-tree option, field-level provenance (v0.8) |
+| Sandbox and recorder (4.1)         | local egress proxy: records, passes through or enforces an approved contract; plus an in-process audit hook | container sandbox with no other route out (v0.4), AWS ECS Fargate + CloudTrail (v0.5) |
+| Contract generator (4.4)           | draft YAML contract from a verified log, reviewer approval step                              | IAM role via Access Analyzer + enforcement (v0.6) |
+| Drift detection (4.5)              | alert-only watcher; refuses a log that fails verification; web app with live feed, drift, tamper test | Prometheus metrics, Grafana alerts (v0.7), full dashboard (v0.8) |
+| AI layer (4.6)                     | -                                                                                            | v0.9                          |
 
 ## Quick start
 
@@ -37,7 +37,8 @@ python -m venv .venv
 pip install -r requirements.txt
 
 python -m unittest discover -s tests -t .      # all tests
-python -m leastpriv demo                       # whole pipeline on the sample app (about 1 second)
+python -m leastpriv ui                         # the web app: opens http://127.0.0.1:8765 in your browser
+python -m leastpriv demo                       # the same pipeline in the terminal (about 1 second)
 ```
 
 Developed and tested on Python 3.13; CI runs 3.10, 3.12 and 3.13 on Linux. Python 3.14 has not been tried yet.
@@ -52,9 +53,13 @@ python -m leastpriv contract generate --log run.jsonl --app NAME -o contract.yam
 python -m leastpriv contract show contract.yaml
 python -m leastpriv contract approve contract.yaml --by "Reviewer Name"
 python -m leastpriv watch --contract contract.yaml --log prod.jsonl [--drift-out drift.jsonl]
+python -m leastpriv ui [--port N] [--no-browser] [--demo-only]
 python -m leastpriv demo [--workdir DIR] [--recorder audit|proxy]
 python -m leastpriv proxy --application NAME [--out sandbox.log] [--contract contract.yaml | --tunnel] [-- COMMAND ARGS]
 ```
+
+`ui` serves the web app (record, contract, enforce, evidence log, log reader). On your own computer it can also run a
+command you type, with the recorder as its proxy; with `--host 0.0.0.0` (hosting, see `docs/DEPLOY.md`) that is switched off.
 
 `proxy` starts the local egress proxy. With a command after `--` it runs that command with `HTTP_PROXY` / `HTTPS_PROXY`
 pointing at the proxy, then prints which destinations it tried to reach. Without `--contract` it only records (every
@@ -83,12 +88,13 @@ tests/                unittest suite
 docs/                 ARCHITECTURE, ROADMAP, TASKS, DEMO, SETUP_GITHUB, PAPER_ALIGNMENT (CONTRIBUTING.md is in the root)
 ```
 
-## Honest limits of v0.2.0
+## Honest limits of v0.3.0
 
 - The proxy sees only programs that use it (`HTTP_PROXY` / `HTTPS_PROXY`). A program that ignores those variables, or uses
   raw sockets, is invisible to it, so it is a recorder and a local guard rail, not a security boundary. HTTPS is
   tunnelled, so only host and port are known. The audit hook sees only DNS lookups made by Python code in the same
-  process. Neither sees cloud actions; the demo's CloudTrail records are written by the demo script.
+  process. Neither sees cloud actions; the cloud actions in the web app and the demo are simulated (no AWS account is connected).
+- The web app keeps one sandbox per browser tab in memory and a hosted copy sleeps when idle; it is a demonstration surface, not a multi-user product.
 - CloudTrail event names are not always identical to IAM action names (the full system uses IAM Access Analyzer for
   that step); the contract builder uses `service:EventName`.
 - The OCSF attribute names used for the proxy and CloudTrail formats have not been checked against the schema yet

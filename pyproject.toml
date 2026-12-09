@@ -20,4 +20,4 @@ version = { attr = "leastpriv.__version__" }
 include = ["leastpriv*"]
 
 [tool.setuptools.package-data]
-leastpriv = ["formats/*.json"]
+leastpriv = ["formats/*.json", "ui/static/*.html"]

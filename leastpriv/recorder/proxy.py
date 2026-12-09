@@ -242,6 +242,12 @@ class EgressProxy:
         return {"HTTP_PROXY": u, "HTTPS_PROXY": u, "http_proxy": u, "https_proxy": u,
                 "NO_PROXY": "localhost,127.0.0.1,::1", "no_proxy": "localhost,127.0.0.1,::1"}
 
+    def set_contract(self, contract: Contract | None) -> None:
+        """Switch between recording only (None) and enforcing an approved contract, while running."""
+        if contract is not None and contract.status != "approved":
+            raise ContractError("the contract must be approved by a person before it can be enforced")
+        self.contract = contract
+
     # -- decisions and records
     def _connect(self, host: str, port: int) -> socket.socket:
         if self._connect_fn is not None:
