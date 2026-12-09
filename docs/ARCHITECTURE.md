@@ -10,11 +10,12 @@ flowchart LR
     G --> Y[contract.yaml<br/>draft -> approved by a person]
     Y --> W[Watcher<br/>drift events]
     C --> W
-    Y -.later.-> F[Enforcer<br/>IAM role + proxy allowlist]
+    Y --> P[Egress proxy in enforce mode<br/>allowed domains pass, rest blocked]
+    Y -.later.-> F[IAM role for cloud actions]
     W -.later.-> M[Prometheus / Grafana / dashboard]
 ```
 
-Solid arrows exist in v0.1.0; dotted ones are later releases (`ROADMAP.md`).
+Solid arrows exist in v0.2.0; dotted ones are later releases (`ROADMAP.md`). The recorder box is the local egress proxy (or the in-process audit hook); the enforcer for domains is the same proxy given an approved contract.
 
 The rule that keeps releases stacking: **stages talk only through four plain data shapes** (below). A new release
 adds a producer or consumer of these shapes; it does not reach into another stage's internals.
@@ -45,19 +46,19 @@ destination = `dst_endpoint.hostname`; cloud action = `api.service.name` + `:` +
 | `leastpriv/engine/`       | registry loading, normaliser, raw-event readers                        | `load_registry`, `Normaliser.normalise`, `iter_raw_events` |
 | `leastpriv/formats/`      | one JSON file per format; **no code per format**                       | (data) |
 | `leastpriv/integrity/`    | append-only chained log, anchor, verifier                              | `ChainedLog`, `verify`, `read_entries`, `write_anchor` |
-| `leastpriv/recorder/`     | sources of raw events; `Recorder` protocol                             | `AuditRecorder` (stand-in) |
+| `leastpriv/recorder/`     | sources of raw events; `Recorder` protocol; one shared line writer     | `EgressProxy` (record / pass through / enforce), `AuditRecorder` (in-process hook) |
 | `leastpriv/contract/`     | draft from records, YAML read/write, approval, pattern matching        | `generate`, `dump`, `load`, `Contract` |
 | `leastpriv/watcher/`      | compare entries with a contract                                        | `check_entries` |
 | `leastpriv/pipeline.py`   | `ingest()` glue used by the CLI, demo, experiments and tests           | `ingest`, `build_registry` |
 | `leastpriv/cli.py`        | argparse front end, exit codes                                         | `main` |
 | `leastpriv/demo/`         | ShopApp-mini + traffic sources + the `demo` scenario                   | `run_demo` |
-| `experiments/`            | runners that reproduce the paper's experiments                         | `e3_integrity`, `e6_pilot` |
+| `experiments/`            | runners that reproduce the paper's experiments                         | `e2_formats`, `e3_integrity`, `e6_pilot` |
 
 ## Extension points (how to add things without touching existing code)
 
 - **New log format**: add `leastpriv/formats/<name>.json` (see the docstring of `engine/registry.py`) and a test. Teams
   can also keep private formats in another folder and pass `--registry DIR`; a format with the same name overrides.
-- **New recorder** (egress proxy, CloudTrail puller): produce raw events as text in a registered format; the rest of
+- **New recorder** (CloudTrail puller, container-network proxy): produce raw events as text in a registered format; the rest of
   the pipeline does not change. If the output shape is new, add a format file for it.
 - **New consumer of the log** (enforcer, metrics exporter): read with `integrity.read_entries` **after** `verify`.
 - **New contract field**: add it to `Contract` with a default so old contract files still load; bump `version` only for

@@ -6,6 +6,8 @@ Every pull request adds one line under **Unreleased**, in its own lane's section
 
 ## [Unreleased]
 
+Every pull request adds one line here, in its own lane's section.
+
 ### engine
 
 - (nothing yet)
@@ -26,9 +28,36 @@ Every pull request adds one line under **Unreleased**, in its own lane's section
 
 - (nothing yet)
 
+### benchmarks
+
+- (nothing yet)
+
 ### release and docs
 
 - (nothing yet)
+
+## [0.2.0] - evidence and a real local recorder
+
+### Added
+- Recorder: `EgressProxy`, a local HTTP/HTTPS proxy (standard library only). Programs that honour `HTTP_PROXY` /
+  `HTTPS_PROXY` are recorded as `egress_proxy` lines (destination host and port; HTTPS is tunnelled, not decrypted).
+  Modes: record with nothing leaving (default), record and pass through (`tunnel`), and enforce an approved contract
+  (`allowed` passes, everything else gets 403 and is recorded as `blocked`). A draft contract is refused.
+- CLI: `leastpriv proxy --application NAME [--out FILE] [--contract FILE] [--tunnel] [-- COMMAND]` runs a command through
+  the proxy and prints what it connected to; `leastpriv demo --recorder proxy` runs the demo on real proxied requests
+  and adds an enforcement step.
+- E2 runner `experiments/e2_formats.py`: scores the registered formats against the Loghub Linux, OpenSSH and Apache ground
+  truth (header fields) and checks that unmatched lines are kept; the test pins the paper's numbers whenever the files
+  are present. `experiments/e6_pilot.py --recorder proxy` gives the same coverage as the audit hook.
+- ShopApp-mini can send its outbound calls through a proxy (`ShopApp(proxy_url=...)`).
+
+### Changed
+- `AuditRecorder` and the proxy share one line writer (`recorder/lines.py`); output is unchanged.
+- Local servers poll for shutdown every 50 ms, so the test suite runs in about 5 seconds.
+
+### Limits (unchanged in spirit)
+- The proxy sees only clients that use it. It is a recorder and a local guard rail, not a security boundary; the paper's
+  design puts enforcement in the network (v0.4 and later).
 
 ## [0.1.0] - walking skeleton
 
