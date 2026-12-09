@@ -99,6 +99,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);fon
   <button class="btn alt" id="reset">Reset</button>
 </header>
 <nav id="nav">
+  <button data-tab="project" id="nav-project" style="display:none"><span class="n">&#9733;</span>Project</button>
   <button data-tab="record" class="active"><span class="n">1</span>Record</button>
   <button data-tab="contract"><span class="n">2</span>Contract</button>
   <button data-tab="enforce"><span class="n">3</span>Enforce</button>
@@ -106,6 +107,37 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);fon
   <button data-tab="reader"><span class="n">+</span>Log reader</button>
 </nav>
 <main>
+
+<!-- 0 PROJECT: only when the server was started with a workspace (leastpriv ui --workspace) -->
+<section class="panel" id="tab-project">
+  <div class="alert info">This tab shows a project folder live. In a terminal run <span class="mono">leastpriv record -- &lt;your command&gt;</span> and watch the events appear here. Approving a contract here is the same call as <span class="mono">leastpriv contract approve</span>.</div>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Workspace <span id="ws-app" class="muted"></span></h2>
+        <p class="small mono" id="ws-where"></p>
+        <div class="stat"><div><b id="ws-events">0</b>events</div><div><b id="ws-dests">0</b>distinct destinations</div><div><b id="ws-drift">-</b>drift items</div></div>
+        <div id="ws-chain"></div>
+        <p class="small" id="ws-anchor"></p>
+      </div>
+      <div class="card">
+        <h2>Contract <span id="ws-c-badge"></span></h2>
+        <div id="ws-contract"></div>
+        <div class="row"><input type="text" id="ws-by" placeholder="Reviewer name"><button class="btn" id="ws-approve" disabled>Approve</button><button class="btn alt" id="ws-draft" disabled>Draft from the evidence</button></div>
+        <p class="small" id="ws-note"></p>
+      </div>
+      <div class="card"><h2>Drift against the approved contract</h2><div id="ws-drift-box"></div></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Evidence feed (live)</h2>
+        <div class="feed"><table><thead><tr><th>Time</th><th>Type</th><th>Destination / action</th><th>Result</th></tr></thead><tbody id="feed-ws"></tbody></table><div class="empty" id="empty-ws">Nothing recorded in this workspace yet. In a terminal: leastpriv record -- your-command</div></div>
+        <p class="small">The recorder sees only programs that use the proxy settings (HTTP_PROXY / HTTPS_PROXY). HTTPS shows the host and port, not the content.</p>
+      </div>
+      <div class="card"><h2>Runs</h2><div id="ws-runs"></div></div>
+    </div>
+  </div>
+</section>
 
 <!-- 1 RECORD -->
 <section class="panel active" id="tab-record">
@@ -249,7 +281,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);fon
 </section>
 </main>
 <footer>
-  This demo never connects to the internet: every outside name the application asks for is recorded and then refused, or, when enforcing, allowed or blocked by the contract. Limits: the recorder sees only programs that use proxy settings, HTTPS is tunnelled (host and port are known, content is not), and the cloud actions here are simulated (no AWS account is connected).
+  The playground tabs never connect to the internet: every outside name the application asks for is recorded and then refused, or, when enforcing, allowed or blocked by the contract. Limits: the recorder sees only programs that use proxy settings, HTTPS is tunnelled (host and port are known, content is not), and the cloud actions here are simulated (no AWS account is connected).
 </footer>
 <div id="toast"></div>
 
@@ -262,6 +294,7 @@ const SID = (() => {
   try { let s = sessionStorage.getItem("sid"); if (!s) { s = mk(); sessionStorage.setItem("sid", s); } return s; } catch (e) { return mk(); }
 })();
 let S = null, feed = [], last = 0, tab = "record", busy = false, chainSeen = 0;
+let WSMODE = false, WS = null, wsFeed = [], wsLast = 0;
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, {
@@ -306,6 +339,7 @@ function showTab(name) {
   tab = name;
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
+  $("reset").style.display = name === "project" ? "none" : "";     // Reset clears the playground, not the workspace
   tick(true);
 }
 $("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
@@ -313,7 +347,7 @@ $("nav").addEventListener("click", (e) => { const b = e.target.closest("button")
 /* ---------- rendering ---------- */
 const hhmmss = (iso) => (iso || "").slice(11, 23);
 function row(e, fresh) {
-  return `<tr class="${fresh ? "new" : ""}"><td class="mono">${esc(hhmmss(e.time))}</td><td>${e.kind === "cloud" ? "cloud action" : "network"}</td><td class="mono">${esc(e.target)}</td><td><span class="badge ${esc(e.decision)}">${esc(e.decision)}</span></td></tr>`;
+  return `<tr class="${fresh ? "new" : ""}"><td class="mono">${esc(hhmmss(e.time))}</td><td>${e.kind === "cloud" ? "cloud action" : e.kind === "other" ? "other" : "network"}</td><td class="mono">${esc(e.target)}</td><td><span class="badge ${esc(e.decision)}">${esc(e.decision)}</span></td></tr>`;
 }
 function renderFeed(phase, fresh) {
   const rows = feed.filter((e) => e.phase === phase);
@@ -333,7 +367,7 @@ function renderAll(newCount) {
 function chip(label, value, cls) { return `<span class="chip ${cls || ""}">${esc(label)} <b>${esc(value)}</b></span>`; }
 function renderState() {
   const c = S.contract;
-  $("chips").innerHTML =
+  if (!(WSMODE && tab === "project")) $("chips").innerHTML = (WSMODE && WS ? chip("workspace", WS.application, "good") : "") +
     chip("phase", S.phase === "sandbox" ? "recording" : "production " + (S.mode === "block" ? "(blocking)" : "(alert only)")) +
     chip("contract", c ? c.status : "none", c && c.status === "approved" ? "good" : "") +
     chip("events", S.events) +
@@ -399,6 +433,67 @@ function renderEvidence(c) {
   $("btn-restore").disabled = !c.tampered;
 }
 
+/* ---------- Project tab: the workspace folder, read live ---------- */
+async function wsTick() {
+  const before = wsLast;
+  let ev = await api("ws/events?since=" + wsLast);
+  WS = await api("ws/status");
+  if (WS.events < wsLast) { wsFeed = []; wsLast = 0; ev = await api("ws/events?since=0"); }   // the log was replaced or cut
+  if (ev.events.length) { wsFeed = wsFeed.concat(ev.events); wsLast = wsFeed[wsFeed.length - 1].n; }
+  renderWs(wsLast - before);
+}
+function wsChips() {
+  const c = WS.contract, ok = c && !c.error, d = WS.drift;
+  $("chips").innerHTML = chip("workspace", WS.application, "good") + chip("events", WS.events) +
+    chip("contract", ok ? c.status : "none", ok && c.status === "approved" ? "good" : "") +
+    chip("evidence", WS.chain.ok ? "OK" : "FAILED", WS.chain.ok ? "good" : "bad") +
+    (d && d.unique.length ? chip("drift", d.unique.length, "bad") : "");
+}
+function renderWs(fresh) {
+  const w = WS, c = w.contract;
+  wsChips();
+  $("ws-app").textContent = "· " + w.application;
+  $("ws-where").textContent = w.root;
+  const nets = new Set(w.seen.filter((r) => r.kind === "network").map((r) => r.target));
+  $("ws-events").textContent = w.events;
+  $("ws-dests").textContent = nets.size;
+  $("ws-drift").textContent = w.drift ? w.drift.unique.length : "-";
+  $("ws-chain").innerHTML = `<div class="alert ${w.chain.ok ? "good" : "bad"}"><b>Evidence log:</b> ${esc(w.chain.text)}${w.chain.ok ? "" : "<br>The recorded log no longer matches its hashes or its anchor. Do not build a contract from it."}</div>`;
+  $("ws-anchor").textContent = "Anchor: " + w.anchor_path + (w.anchor_external ? " (kept outside the log folder)" : " (same folder as the log: weak against someone who can edit both; leastpriv init --anchor-dir keeps it elsewhere)");
+  // contract
+  const ok = c && !c.error;
+  $("ws-c-badge").innerHTML = ok ? `<span class="badge ${esc(c.status)}">${esc(c.status)}</span>` : "";
+  if (!c) $("ws-contract").innerHTML = `<p class="muted">No contract yet. Record something, then draft one.</p>`;
+  else if (c.error) $("ws-contract").innerHTML = `<div class="alert bad">${esc(c.error)}</div>`;
+  else {
+    const ev = c.evidence || {};
+    const li = (v, n) => `<li><span class="mono">${esc(v)}</span> <small>seen ${n ?? 0}x</small></li>`;
+    $("ws-contract").innerHTML = `
+      <p class="small">built from ${esc(c.source.events)} events${c.approved_by ? ` · approved by <b>${esc(c.approved_by)}</b> at ${esc(c.approved_at)}` : ""}</p>
+      <h3>Allowed destinations (${c.allowed_domains.length})</h3><ul class="items">${c.allowed_domains.map((d) => li(d, (ev.domains || {})[d])).join("") || "<li class='muted'>none</li>"}</ul>
+      <h3>Allowed cloud actions (${c.allowed_actions.length})</h3><ul class="items">${c.allowed_actions.map((a) => li(a, (ev.actions || {})[a])).join("") || "<li class='muted'>none</li>"}</ul>
+      <details><summary>The contract file</summary><pre>${esc(c.yaml)}</pre></details>`;
+  }
+  const draftable = w.writable && w.events > 0 && (!ok || c.status === "draft");
+  $("ws-draft").disabled = !draftable;
+  $("ws-approve").disabled = !(w.writable && ok && c.status === "draft");
+  $("ws-note").textContent = !w.writable ? "Read-only here (the server was started with --demo-only). Use the terminal commands."
+    : "Same as: leastpriv contract generate  /  leastpriv contract approve --by NAME. Drafting is refused while a record run is still writing.";
+  // drift
+  const d = w.drift, box = $("ws-drift-box");
+  if (!d) box.innerHTML = `<p class="muted">Drift is only checked against an approved contract.</p>`;
+  else if (!d.unique.length) box.innerHTML = `<div class="alert good">No drift: all ${d.checked} events are covered by the contract.</div>`;
+  else box.innerHTML = `<div class="alert bad"><b>${d.unique.length} item(s) outside the contract</b> (${d.checked} events checked)</div><ul class="items">${d.unique.map((u) => `<li><span class="badge blocked">DRIFT</span> ${u.type === "domain" ? "destination" : "cloud action"} <span class="mono">${esc(u.value)}</span> <small>x${u.count}</small></li>`).join("")}</ul>`;
+  // feed and runs
+  const body = $("feed-ws");
+  body.innerHTML = wsFeed.slice(-200).map((e) => row(e, fresh && e.n > wsLast - fresh)).join("");
+  $("empty-ws").style.display = wsFeed.length ? "none" : "block";
+  const wrap = body.closest(".feed"); wrap.scrollTop = wrap.scrollHeight;
+  $("ws-runs").innerHTML = w.runs.length ? `<table><thead><tr><th>Mode</th><th>Started (UTC)</th><th>Command</th><th>Exit</th><th>Events</th></tr></thead><tbody>${w.runs.map((r) => `<tr><td>${esc(r.mode)}</td><td class="mono">${esc((r.started || "").replace("T", " ").replace("Z", ""))}</td><td class="mono">${esc((r.command || []).join(" ") || "(proxy only)")}</td><td>${esc(r.exit ?? "-")}</td><td>${esc(r.events)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No runs yet.</p>`;
+}
+$("ws-draft").onclick = () => act(() => api("ws/draft", {}));
+$("ws-approve").onclick = () => act(() => api("ws/approve", {by: $("ws-by").value}));
+
 /* ---------- polling ---------- */
 async function tick(force) {
   if (busy && !force) return;
@@ -411,6 +506,7 @@ async function tick(force) {
     renderAll(last - before);
     renderState();
     if (tab === "evidence") renderEvidence(await api("chain"));
+    if (WSMODE && tab === "project") await wsTick();
   } catch (e) { /* server stopped or restarting: keep the page as it is */ }
   finally { busy = false; }
 }
@@ -449,7 +545,10 @@ $("btn-read").onclick = () => act(async () => {
   const fb = r.format === "fallback";
   $("read-out").innerHTML = `<div class="alert ${fb ? "warn" : "good"}">${fb ? "No registered format matched. The line is kept unchanged (fallback), nothing is lost." : "Matched format <b>" + esc(r.format) + "</b>."}</div><pre>${esc(JSON.stringify(r, null, 2))}</pre>`;
 });
-tick(true);
+(async () => {                       // a workspace is only there when the server was started with one
+  try { WS = await api("ws/status"); WSMODE = true; $("nav-project").style.display = ""; showTab("project"); }
+  catch (e) { tick(true); }
+})();
 </script>
 </body>
 </html>
