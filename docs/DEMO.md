@@ -1,50 +1,85 @@
 # Demo script (about 5 minutes)
 
-Run from a clean checkout of tag `v0.2.0`, venv active.
+Run from a clean checkout of tag `v0.3.0`, venv active:
+
+```bash
+python -m leastpriv ui
+```
+The browser opens on http://127.0.0.1:8765. (If it does not, open that address.) Use a fresh tab, or press Reset.
 
 ## 0. Say what it is (30 seconds)
 
-"This is version 0.2 of the system in our paper. It is a working slice of the pipeline: record what an application
-does, turn that into a contract a person approves, then watch for anything outside the contract, with the evidence
-kept in a log that shows tampering. The AWS sandbox is not built yet; here a local egress proxy plays the recorder's role.
-The code is built so each later release adds a stage and does not replace the earlier ones."
+"This is a working slice of the system in our paper. It records what an application really does, turns that into a
+contract a person approves, then watches or blocks anything outside the contract, and keeps the evidence in a log that
+shows tampering. The AWS part is not built; here a local egress proxy plays the recorder's role. Everything you will
+see is live, not a recording."
 
-## 1. Tests (20 seconds)
+## 1. Record (1 minute)
 
-```bash
-python -m unittest discover -s tests -t .
-```
-Expect `OK` at the end.
+- Click **Run its own tests**: one destination appears in the live feed. Click **Crawl every linked page**: a second one.
+- Say: "The recorder was not told which services the app uses. The tests and the crawler simply never reach every route."
+- Let the examiner pick: type any host in the box and click **Make the app contact it**, or type any program in the
+  command box (for example `curl https://github.com`) and press Run. The destination shows up in the feed.
+  Nothing leaves the machine; each request is recorded and refused.
 
-## 2. The whole pipeline on the sample app (2 minutes)
+## 2. Contract (45 seconds)
 
-```bash
-python -m leastpriv demo --recorder proxy
-```
-(`python -m leastpriv demo` without the flag uses the simpler in-process recorder and gives the same result.) Walk through the numbered steps as they print:
+- Open the **Contract** tab and click **Draft contract**. Only what was seen is listed, with how many times.
+- Let the examiner remove an entry they do not trust. Type your name and **Approve**. Open "The contract as a file".
 
-1. **Sandbox run**: the sample shop app gets test traffic; the recorder sees 2 outbound destinations (images, payments).
-2. **Log engine**: lines are normalised into OCSF-shaped events and stored in a hash-chained log.
-3. **Contract**: drafted from the log; note that the analytics and notifications destinations are **not** in it, because no
-   test reached those two routes. A person approves it.
-4. **Production**: real-user traffic reaches those two routes plus one extra cloud action (`s3:PutObject`); the watcher
-   reports 3 drift events. (This is the "coverage depends on test traffic" problem from the paper, shown live.) With the proxy
-   recorder an extra ENFORCING block follows: the same traffic is replayed against the approved contract and the two
-   unlisted destinations are blocked.
-5. **Tampering**: an attacker renames the analytics destination in the log to hide it, and the verifier names the exact
-   entry. Cutting entries off the end is **not** caught by the chain alone but **is** caught with the anchor.
+## 3. Enforce (1 minute)
 
-Then show one file: `python -m leastpriv contract show <workdir>/contract.yaml` (the demo prints the folder).
+- Click **Start production: Alert only**, then **Simulate real users**. Two destinations nobody tested appear as drift.
+- Switch to **Block** and click again: the same two are refused (red "blocked" rows).
+- Say: "This is the paper's coverage problem, live: whatever the test traffic missed is what production surprises you with."
 
-## 3. The two experiments from the paper (1 minute)
+## 4. Evidence (1 minute)
+
+- Open **Evidence**. Both checks are green.
+- Click **Delete the last 3 entries**: the chain check still passes, the anchor check fails. Restore.
+- Click **Rewrite history**: the chain check passes again because every hash was recomputed; the anchor check fails.
+  Restore. Let the examiner choose the entry number for **Edit this entry**: the chain check names that entry.
+
+## 5. Log reader (30 seconds)
+
+- Open **Log reader**. Let the examiner paste any line from any log. If no format matches, it is kept unchanged (fallback).
+
+## 6. What to say about what is NOT done (be upfront; it lands better)
+
+- No AWS yet: no ECS Fargate sandbox, no real CloudTrail, no IAM role generation (v0.5, v0.6). The cloud actions in the app are simulated and labelled so.
+- The proxy only sees programs that use proxy settings and tunnels HTTPS without reading it. It is a recorder and a local
+  guard rail, not a security boundary. A container with no other route out is the next step (v0.4).
+- The watcher alerts; blocking is the proxy's job. Prometheus and Grafana are planned (v0.7).
+
+If the browser is a problem, the same flow runs in the terminal: `python -m leastpriv demo --recorder proxy`.
+
+## The experiments (if asked for numbers)
 
 ```bash
 python -m experiments.e3_integrity
 python -m experiments.e6_pilot --recorder proxy
+python -m experiments.e2_formats --data loghub     # needs the Loghub files, see experiments/README.md
 ```
-(E2 needs the Loghub files, see `experiments/README.md`.) The first prints the tamper-detection table (4 of 5, 5 of 5, 0 of 5, 5 of 5); the second prints coverage 25%, 50%, 50%, 100%.
+E3 prints the tamper-detection table; E6 prints coverage 25%, 50%, 50%, 100%; E2 compares our reading of 6,000 real log
+lines with the answer key from other researchers.
 
-## 4. Manual walkthrough with the sample files (if asked "can I see the steps?")
+## Likely questions
+
+- **"You wrote the tests, so of course they pass."** True, and we do not rely on them as evidence. They show the code
+  behaves as designed. Evidence on data we did not write: E2 uses real Loghub logs with another group's answer key, and the
+  command box and the log reader let you choose the input yourself.
+- **Why a hash chain?** Each entry's hash covers the previous hash, so changing any entry breaks everything after it. It
+  cannot see truncation or a full rewrite on its own, which is why the anchor lives outside the log store.
+- **Can the application bypass the proxy?** Yes if it ignores proxy settings or uses raw sockets; that is why a container
+  whose only route out is the proxy is the next release. Today it is a recorder and guard rail, not a boundary.
+- **Is the contract trustworthy?** It is a draft from observed behaviour; a person approves it. Anything the tests never
+  triggered is missing, which is exactly what the watcher and the block mode are for.
+- **Does the hosted copy monitor my application?** No. It runs the built-in demo application only; monitoring a real
+  application needs the proxy next to it, on your own machine or network.
+- **How do we add a new log format?** Drop a JSON file into `leastpriv/formats/`; no code change.
+- **What is each person doing next?** `docs/TASKS.md` and `docs/ROADMAP.md`.
+
+## Manual walkthrough with the sample files (if asked "can I see the steps?")
 
 ```bash
 python -m leastpriv ingest samples/shopapp/sandbox_proxy.log samples/shopapp/sandbox_cloudtrail.json --log sbx.chain.jsonl --anchor-out sbx.anchor
@@ -55,18 +90,3 @@ python -m leastpriv ingest samples/shopapp/prod_proxy.log samples/shopapp/prod_c
 python -m leastpriv watch --contract contract.yaml --log prod.chain.jsonl
 ```
 Delete the files this creates afterwards (`sbx.*`, `prod.*`, `contract.yaml`); `.gitignore` already hides the chain files.
-
-## 5. What to say about what is NOT done (be upfront; it lands better)
-
-- No AWS yet: no ECS Fargate sandbox, no real CloudTrail, no IAM role generation. (Releases v0.4 and v0.5.)
-- The proxy only sees programs that use it (HTTP_PROXY / HTTPS_PROXY) and tunnels HTTPS without reading it, so it is a recorder and a local guard rail, not a security boundary. A container with no other route out is v0.3.
-- The watcher alerts; it does not block. No dashboard or Prometheus yet. (v0.6, v0.7.)
-
-## Likely questions
-
-- **Why a hash chain?** Each entry's hash covers the previous hash, so changing any entry breaks everything after it.
-  It cannot see truncation or a full rewrite on its own, which is why the anchor lives outside the log store.
-- **Is the contract trustworthy?** It is a draft from observed behaviour; a person approves it. Anything the tests
-  never triggered is missing, and that is exactly what the watcher is for.
-- **How do we add a new log format?** Drop a JSON file into `leastpriv/formats/`; no code change.
-- **What is each person doing next?** `docs/TASKS.md` and `docs/ROADMAP.md`.

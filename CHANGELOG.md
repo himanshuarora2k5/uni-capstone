@@ -36,6 +36,22 @@ Every pull request adds one line here, in its own lane's section.
 
 - (nothing yet)
 
+## [0.3.0] - web app and live demo
+
+### Added
+- `leastpriv ui`: a browser app over the real pipeline (standard library only, no build step). Tabs: Record (live feed of
+  what the application reaches for, test/crawl/real-user traffic, any host, simulated cloud action, and run-a-command on
+  your own computer with the recorder as its proxy), Contract (draft from the verified log, reviewer removes entries,
+  approval by a named person), Enforce (alert-only or block; drift list), Evidence (hash-chain and anchor checks; edit,
+  truncate or rewrite the log as an attacker and see which check catches it; restore), Log reader (paste any line).
+- One sandbox per browser tab (at most 8 live); event limit per sandbox; the recorder never connects out.
+- Hosting: `render.yaml` and `docs/DEPLOY.md` for a free Render web service (commands disabled when hosted).
+- `EgressProxy.set_contract()` switches a running proxy between recording and enforcing.
+- `docs/DEMO.md` rewritten around the web app.
+
+### Changed
+- Later releases in the roadmap moved up by one (container sandbox is now v0.4, AWS sandbox v0.5, and so on).
+
 ## [0.2.0] - evidence and a real local recorder
 
 ### Added
@@ -57,7 +73,7 @@ Every pull request adds one line here, in its own lane's section.
 
 ### Limits (unchanged in spirit)
 - The proxy sees only clients that use it. It is a recorder and a local guard rail, not a security boundary; the paper's
-  design puts enforcement in the network (v0.4 and later).
+  design puts enforcement in the network (v0.5 and later).
 
 ## [0.1.0] - walking skeleton
 
