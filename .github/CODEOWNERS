@@ -1,10 +1,13 @@
 # Optional. Uncomment and replace with the team's real GitHub usernames (a wrong username makes GitHub report an error).
-# Each person is then asked to review changes in their lane.
+# Each person is then asked to review changes in their part of the project (roles M1 to M6, see docs/TASKS.md).
 #
-# /leastpriv/engine/      @USERNAME-pranav
-# /leastpriv/formats/     @USERNAME-pranav
-# /leastpriv/integrity/   @USERNAME-sanyam
-# /leastpriv/recorder/    @USERNAME-rhythm
-# /leastpriv/contract/    @USERNAME-gurpreet
-# /leastpriv/watcher/     @USERNAME-vansham
+# /leastpriv/recorder/    @USERNAME-himanshu
+# /leastpriv/engine/      @USERNAME-sanyam
+# /leastpriv/formats/     @USERNAME-sanyam
+# /leastpriv/integrity/   @USERNAME-pranav
+# /leastpriv/workspace.py @USERNAME-pranav
+# /leastpriv/contract/    @USERNAME-vansham
+# /leastpriv/watcher/     @USERNAME-gurpreet
+# /leastpriv/ui/          @USERNAME-gurpreet
+# /samples/ /leastpriv/demo/   @USERNAME-rhythm
 # /docs/ /.github/ /leastpriv/cli.py /leastpriv/pipeline.py   @USERNAME-himanshu

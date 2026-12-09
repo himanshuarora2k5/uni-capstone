@@ -7,7 +7,7 @@ labels: ""
 
 **Release / milestone:** v0.x.0
 
-**Lane:** engine / integrity / recorder / contract / watcher / docs / release
+**Lane:** recorder / engine / integrity / contract / watcher / benchmarks / docs / release
 
 **What needs to exist when this is done** (testable, one line each):
 -

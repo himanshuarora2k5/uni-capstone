@@ -8,7 +8,7 @@ Runners that reproduce what the paper reports. Run from the repository root.
 | E3 timing (Table 4) | `python -m experiments.e3_integrity --timing` | nothing; **run on the machine the paper names** | run on the team laptop (HP Pavilion 15-au111tx, Python 3.14.6) for the paper; re-run to refresh |
 | E6 coverage pilot (Table 5) | `python -m experiments.e6_pilot [--recorder proxy]` | nothing | reproduces 25 / 50 / 50 / 100 percent with either recorder |
 | E2 log normalisation | `python -m experiments.e2_formats --data loghub` | the six Loghub files in a `loghub/` folder (not committed, see below) | reproduces the paper: 100% on all three samples; pinned by a test whenever the files are present |
-| E1, E4, E5 | not written | the AWS deployment | v0.5.0 to v0.7.0 |
+| E1, E4, E5 | not written | the AWS deployment | v0.6.0 to v0.8.0 |
 
 Use `--json` for raw numbers. `--source FILE` makes E3 use the first N lines of a real log (for example the Linux sample)
 instead of synthetic syslog-style lines.

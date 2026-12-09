@@ -58,7 +58,7 @@ do not always get branch protection), the same rule still applies by agreement: 
 
 ```bash
 gh auth login                    # once; needs the GitHub CLI: https://cli.github.com
-bash scripts/create_issues.sh    # run inside the repo folder; creates labels, milestones v0.2.0 to v1.0.0, issues
+bash scripts/create_issues.sh    # run inside the repo folder; creates labels, milestones v0.4.1 to v1.0.0, issues
 ```
 
 Not tested against a live GitHub account (it was written without one), so if a line fails, read the error; it is plain

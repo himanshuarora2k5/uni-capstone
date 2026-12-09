@@ -51,8 +51,32 @@ destination = `dst_endpoint.hostname`; cloud action = `api.service.name` + `:` +
 | `leastpriv/watcher/`      | compare entries with a contract                                        | `check_entries` |
 | `leastpriv/pipeline.py`   | `ingest()` glue used by the CLI, demo, experiments and tests           | `ingest`, `build_registry` |
 | `leastpriv/cli.py`        | argparse front end, exit codes                                         | `main` |
+| `leastpriv/workspace.py`  | the project folder (`.leastpriv`): evidence log, anchor, contract, runs; live appender; status | `Workspace`, `Appender` |
+| `leastpriv/ui/`           | web app: playground sessions, and the Project tab over a workspace     | `make_server`, `serve` |
 | `leastpriv/demo/`         | ShopApp-mini + traffic sources + the `demo` scenario                   | `run_demo` |
 | `experiments/`            | runners that reproduce the paper's experiments                         | `e2_formats`, `e3_integrity`, `e6_pilot` |
+
+## The workspace (v0.4.0)
+
+`leastpriv init` creates a `.leastpriv/` folder in a project, like `git init`:
+
+```text
+config.json    application name, where the anchor is kept
+chain.jsonl    the evidence log (hash chain)
+anchor         latest chain head (give `init --anchor-dir` to keep it elsewhere)
+contract.yaml  draft or approved contract
+runs.jsonl     one line per record / enforce run
+writer.lock    held while a command appends to the chain
+```
+
+- The command line is the only writer of `chain.jsonl`. `record` and `enforce` start the proxy with `on_event=appender.add`, so
+  every connection is normalised, chained and anchored before the request is forwarded or refused. If the log cannot be written,
+  the request is dropped: no evidence, no traffic.
+- The web page reads the folder (status, events, once a second) and writes through two calls only, draft and approve, which are
+  the same functions the commands use. That is why the page always reflects what the terminal did.
+- Readers do not trust the log: `status` still shows a damaged log and says so, and `contract generate` refuses one that fails
+  verification. A destination the proxy blocked is never drafted back into a contract.
+- The Record, chain-entry and contract shapes are unchanged.
 
 ## Extension points (how to add things without touching existing code)
 
