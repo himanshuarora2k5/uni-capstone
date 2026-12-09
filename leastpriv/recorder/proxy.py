@@ -173,12 +173,18 @@ class _Server(socketserver.ThreadingTCPServer):
 
 
 class EgressProxy:
-    """Context manager. `raw_events()` returns the recorded lines; `out_path` (optional) gets them too."""
+    """Context manager. `raw_events()` returns the recorded lines; `out_path` (optional) gets them too.
+
+    `on_event(line)` (optional) is called for every recorded line, in order, before the request is forwarded or
+    refused. If it raises OSError (say the evidence log cannot be written) the request is dropped: no evidence,
+    no traffic.
+    """
 
     def __init__(self, application: str, out_path: str | Path | None = None, *,
                  contract: Contract | None = None, tunnel: bool = False,
                  host: str = "127.0.0.1", port: int = 0,
-                 connect: Connector | None = None, timeout: float = 10.0):
+                 connect: Connector | None = None, timeout: float = 10.0,
+                 on_event: Callable[[str], None] | None = None):
         if contract is not None and contract.status != "approved":
             raise ContractError("the contract must be approved by a person before it can be enforced")
         self.application = safe(application) or "app"
@@ -188,6 +194,7 @@ class EgressProxy:
         self._bind = (host, port)
         self._connect_fn = connect
         self._out_path = out_path
+        self._on_event = on_event
         self._fh = None
         self._server: _Server | None = None
         self._thread: threading.Thread | None = None
@@ -268,6 +275,8 @@ class EgressProxy:
             if self._fh:
                 self._fh.write(line + "\n")
                 self._fh.flush()
+            if self._on_event is not None:
+                self._on_event(line)         # e.g. the workspace's evidence log; an OSError here drops the request
         return decision, forward
 
     def raw_events(self) -> list[str]:

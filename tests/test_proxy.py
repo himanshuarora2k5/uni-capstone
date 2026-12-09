@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from leastpriv.contract import Contract, ContractError, dump
 from leastpriv.demo import traffic
 from leastpriv.demo.scenario import run_demo, sandbox
-from leastpriv.demo.shopapp_mini import EXPECTED_DOMAINS, HOSTS, ShopApp
+from leastpriv.demo.shopapp_mini import EXPECTED_DOMAINS, HOSTS
 from leastpriv.engine import Normaliser
 from leastpriv.pipeline import build_registry
 from leastpriv.recorder import EgressProxy
@@ -179,6 +179,31 @@ class Recording(Base):
         p = EgressProxy("shop")
         with self.assertRaises(RuntimeError):
             p.url
+
+
+class OnEvent(Base):
+    def test_every_recorded_line_is_handed_to_the_callback_in_order(self):
+        got = []
+        with EgressProxy("shop", on_event=got.append) as p:
+            self.talk(p, b"CONNECT a.example:443 HTTP/1.1\r\n\r\n")
+            self.talk(p, b"GET http://b.example/ HTTP/1.1\r\n\r\n")
+            seen = p.raw_events()
+        self.assertEqual(got, seen)
+        self.assertEqual([ln.split()[3] for ln in got], ["a.example:443", "b.example:80"])
+
+    def test_loopback_is_not_reported(self):
+        got = []
+        with EgressProxy("shop", connect=self.connect, on_event=got.append) as p:
+            self.talk(p, b"GET http://127.0.0.1:9/ HTTP/1.1\r\n\r\n")
+        self.assertEqual(got, [])
+
+    def test_if_the_callback_cannot_write_the_request_is_dropped_not_forwarded(self):
+        def broken(line):
+            raise OSError("disk full")
+        with EgressProxy("shop", tunnel=True, connect=self.connect, on_event=broken) as p:
+            reply = self.talk(p, b"GET http://ok.example/ HTTP/1.1\r\n\r\n")
+        self.assertEqual(reply, b"")
+        self.assertEqual(self.dialled, [])
 
 
 class Enforcing(Base):

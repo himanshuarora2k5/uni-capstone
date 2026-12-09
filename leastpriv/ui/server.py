@@ -1,5 +1,10 @@
 """HTTP layer of the web UI: one page plus a small JSON API. Standard library only.
 
+With a workspace (`leastpriv ui --workspace`) the page also shows that folder live: GET /api/ws/status and
+/api/ws/events, and POST /api/ws/draft and /api/ws/approve (the same calls as the matching commands). A workspace
+is your local files, so it is only served on a loopback address, always behind the Host check below, and it is
+read-only when commands are switched off (--demo-only).
+
 Safety rules (the page can run commands on your computer when it is served locally):
   * commands are only enabled when the server is bound to a loopback address, and never with --demo-only;
   * when commands are enabled, requests must carry the server's own Host name (stops DNS-rebinding), and every
@@ -19,7 +24,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from ..contract import ContractError
+from ..integrity import ChainError
 from ..recorder.lines import is_loopback
+from ..workspace import Workspace, WorkspaceError
 from .session import SOURCES, SessionStore, UiError
 
 MAX_BODY = 20_000
@@ -71,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def _check_host(self) -> None:
-        if self.server.allow_exec and self.headers.get("Host", "") not in self.server.local_hosts:
+        if (self.server.allow_exec or self.server.workspace) and self.headers.get("Host", "") not in self.server.local_hosts:
             raise UiError(403, "unexpected Host header")
 
     # ---- routing ------------------------------------------------------
@@ -96,12 +104,39 @@ class Handler(BaseHTTPRequestHandler):
             name = parts.path[len("/api/"):]
             query = {k: v[0] for k, v in parse_qs(parts.query).items()}
             body = self._body() if method == "POST" else {}
+            if name.startswith("ws/"):
+                self._json(200, self._workspace(method, name[len("ws/"):], query, body))
+                return
             self._json(200, self._dispatch(method, name, self.server.store.get(sid), query, body))
         except UiError as exc:
             self._json(exc.status, {"error": str(exc)})
         except Exception:                                    # never leak a traceback to the page
             traceback.print_exc(file=sys.stderr)
             self._json(500, {"error": "internal error"})
+
+    def _workspace(self, method: str, name: str, q: dict, b: dict):
+        ws = self.server.workspace
+        if ws is None:
+            raise UiError(404, "no workspace is open (start with: leastpriv ui --workspace)")
+        try:
+            if method == "GET":
+                if name == "status":
+                    return {**ws.status(), "writable": self.server.allow_exec}
+                if name == "events":
+                    since = int(q["since"]) if q.get("since", "").isdigit() else 0
+                    return {"events": ws.events(since)}
+            else:
+                if not self.server.allow_exec:
+                    raise UiError(403, "this workspace is read-only here (the server was started with --demo-only)")
+                if name == "draft":
+                    c = ws.draft_contract()
+                    return {"drafted": True, "domains": len(c.allowed_domains), "actions": len(c.allowed_actions)}
+                if name == "approve":
+                    c = ws.approve(str(b.get("by", "")))
+                    return {"approved": True, "by": c.approved_by}
+        except (WorkspaceError, ContractError, ChainError) as exc:
+            raise UiError(409, str(exc)) from None
+        raise UiError(404, "unknown API call")
 
     @staticmethod
     def _dispatch(method: str, name: str, s, q: dict, b: dict):
@@ -149,9 +184,10 @@ class UiServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"     # on Windows SO_REUSEADDR would let a second program share the port
 
-    def __init__(self, address, store: SessionStore):
+    def __init__(self, address, store: SessionStore, workspace: Workspace | None = None):
         super().__init__(address, Handler)
         self.store = store
+        self.workspace = workspace
         self.allow_exec = store.allow_exec
         port = self.server_address[1]
         self.local_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
@@ -163,19 +199,25 @@ class UiServer(ThreadingHTTPServer):
 
 
 def make_server(host: str = "127.0.0.1", port: int = 0, *, allow_exec: bool | None = None,
-                max_sessions: int = 8) -> UiServer:
+                max_sessions: int = 8, workspace: Workspace | None = None) -> UiServer:
     if allow_exec is None:
         allow_exec = is_loopback(host)
     if allow_exec and not is_loopback(host):
         raise ValueError("commands can only be enabled on a loopback address")
-    return UiServer((host, port), SessionStore(allow_exec=allow_exec, max_sessions=max_sessions))
+    if workspace is not None and not is_loopback(host):
+        raise ValueError("a workspace holds your local files, so it can only be shown on a loopback address")
+    return UiServer((host, port), SessionStore(allow_exec=allow_exec, max_sessions=max_sessions), workspace)
 
 
-def serve(host: str, port: int, *, demo_only: bool = False, open_browser: bool = True) -> int:
-    server = make_server(host, port, allow_exec=False if demo_only else None)
+def serve(host: str, port: int, *, demo_only: bool = False, open_browser: bool = True,
+          workspace: Workspace | None = None) -> int:
+    server = make_server(host, port, allow_exec=False if demo_only else None, workspace=workspace)
     shown = "127.0.0.1" if host in ("", "0.0.0.0", "::") else host
     url = f"http://{shown}:{server.server_address[1]}"
     print(f"web UI on {url}   (commands {'enabled: local only' if server.allow_exec else 'disabled'}); Ctrl-C to stop")
+    if workspace is not None:
+        print(f"showing workspace '{workspace.application}' in {workspace.root} "
+              f"({'read-only' if not server.allow_exec else 'live; approving here is the same as the command'})")
     if open_browser and server.allow_exec:
         import webbrowser
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

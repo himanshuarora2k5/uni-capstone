@@ -36,6 +36,37 @@ Every pull request adds one line here, in its own lane's section.
 
 - (nothing yet)
 
+## [0.4.0] - workspace mode: the terminal writes, the browser reads
+
+### Added
+- `leastpriv init [DIR] --application NAME [--anchor-dir PATH]` creates a workspace (a `.leastpriv` folder: evidence log,
+  anchor, contract, run history), like `git init`. Commands find it from any sub-folder, or with `-C DIR`.
+- `record -- CMD` and `enforce -- CMD` run a command through the proxy and add every connection to the evidence log as it
+  happens (`EgressProxy(on_event=...)`). `enforce` needs an approved contract and logs `allowed` and `blocked` too.
+- `status` (evidence check, destinations seen, contract, drift, last run; exit 1 on a finding) and `log [-n N] [-f]`.
+- `verify`, `ingest`, `contract generate|approve|show` and `watch` use the workspace when their file arguments are left
+  out; the explicit-file forms work as before. A draft never includes a destination the proxy blocked, and an approved
+  contract is not replaced without `--force`.
+- A writer lock (`writer.lock`): two commands cannot append to the same evidence log at once; drafting is refused while
+  a record run is still writing.
+- `leastpriv ui` shows the workspace in a new **Project** tab: live feed, evidence check, contract with draft and approve
+  buttons, drift, run history. It finds the workspace from the current folder (or `--workspace DIR`; `--no-workspace` turns
+  it off), is only served on a loopback address behind the Host check, and is read-only with `--demo-only`.
+- `samples/demo_client.py`, a small program to try the workflow on; `docs/DEMO.md` now leads with the terminal-and-browser demo.
+- Tests: workspace library, workspace commands, and the web API for a workspace (191 tests in all).
+
+### Changed
+- Later releases in the roadmap moved up by one: container sandbox v0.5, AWS sandbox v0.6, contract to enforcement v0.7,
+  production watcher v0.8, dashboard v0.9, AI layer v0.10. The team releases v0.4.1 and v0.4.2 were added.
+- `proxy` and the new `record` / `enforce` share their run-and-report code; `proxy` behaves as before.
+- The page footer now says the playground tabs never connect out (the Project tab's `record --tunnel` can pass traffic through).
+
+### Known limits
+- By default the anchor sits next to the log, so someone who can edit the log can edit the anchor too; `init --anchor-dir`
+  keeps it elsewhere.
+- The writer lock uses `fcntl` (Linux, macOS) or `msvcrt` (Windows). CI runs on Linux only, so run the suite on Windows too.
+- A crash between writing the log and writing the anchor makes `verify` report a mismatch; it errs on the side of alarm.
+
 ## [0.3.0] - web app and live demo
 
 ### Added
@@ -73,7 +104,7 @@ Every pull request adds one line here, in its own lane's section.
 
 ### Limits (unchanged in spirit)
 - The proxy sees only clients that use it. It is a recorder and a local guard rail, not a security boundary; the paper's
-  design puts enforcement in the network (v0.5 and later).
+  design puts enforcement in the network (the AWS releases in docs/ROADMAP.md).
 
 ## [0.1.0] - walking skeleton
 

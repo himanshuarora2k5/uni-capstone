@@ -1,0 +1,65 @@
+RELEASE FLOW: HOW A RELEASE GETS PUSHED, AND WHO PUSHES WHAT
+============================================================
+
+Repo: https://github.com/himanshuarora2k5/uni-capstone
+
+THE IDEA
+  A release is a short series of commits ("steps"). Each step changes the files of ONE part of the project and is pushed by
+  the person who owns that part (the roles M1 to M6 the team agreed while writing the paper), under their own GitHub account.
+  The files of every step are prepared in a "release kit": a folder that sits NEXT TO your clone (it is not a git repository).
+  The kit's script copies one step's files into YOUR clone, runs the tests, and makes the commit in your name and at the real
+  time. Nobody pushes another person's step. Nobody edits authors or dates. Each person reads their step, runs it on their own
+  computer and can explain it. The report says how the work was produced and who pushed what.
+
+THE FLOW FOR ONE RELEASE (example: v0.2.0)
+  1. Himanshu opens the release branch and applies his own first steps:
+       python ../kit/apply_step.py 0.2.0 --open
+       python ../kit/apply_step.py 0.2.0 --mine
+       git push -u origin release/v0.2.0
+  2. Each owner, when it is their turn (python ../kit/apply_step.py --list shows ready / waiting):
+       python ../kit/apply_step.py 0.2.0 --mine          then       git push
+     If the push is rejected because someone pushed just before you:  git pull --rebase   and   git push   again.
+  3. When every step is on the branch, Himanshu opens ONE pull request release/v0.2.0 -> main. A teammate who did not push
+     in this release reads it and approves. Himanshu merges with "Create a merge commit" (this keeps every author), then tags v0.2.0.
+  4. Everyone:  git checkout main   then   git pull.   The next release starts from there.
+
+THE PARTS (the member roles of the paper)
+  M1 Himanshu   sandbox and recorder (the egress proxy), plus release, hosting, documentation, integration   (paper 4.1)
+  M2 Sanyam     log engine and formats                                                                      (paper 4.2)
+  M3 Pranav     integrity and provenance: evidence log, anchor, verifier, workspace folder                  (paper 4.3)
+  M4 Vansham    contract generator and enforcer                                                             (paper 4.4)
+  M5 Gurpreet   drift detection and dashboard (the web app)                                                 (paper 4.5)
+  M6 Rhythm     AI layer and benchmarks: benchmark app, samples, E6 coverage pilot (AI layer later)         (paper 4.6)
+
+THIS SEMESTER
+  v0.2.0  E2 runner and local egress proxy
+    01 Sanyam    E2 experiment: how well the formats read the Loghub samples
+    02 Himanshu  one shared writer for the egress_proxy line the engine reads
+    03 Himanshu  the local egress proxy (record, pass through, enforce)
+    04 Rhythm    demo, ShopApp-mini and the E6 pilot record through the real proxy
+    05 Himanshu  release notes, roadmap, version
+  v0.3.0  web app
+    01 Vansham   a running proxy can switch from recording to enforcing an approved contract
+    02 Gurpreet  the web app (record, contract, enforce, evidence log, log reader)
+    03 Himanshu  free hosting config
+    04 Himanshu  release notes, roadmap, version
+  v0.4.0  workspace mode (the terminal writes a project folder, the browser shows it live)
+    01 Himanshu  the proxy hands each decision to a callback as it happens
+    02 Pranav    the workspace folder: evidence log appender, anchor, writer lock, status
+    03 Gurpreet  the Project tab in the web app
+    04 Himanshu  init, record, enforce, status and log commands; contract commands use the workspace
+    05 Himanshu  release notes, roadmap, version
+  v0.4.1  the team's own work (docs/TEAM_STEPS.txt): a starter pull request and one pull request of your own each
+
+AFTER THIS SEMESTER
+  Work you write yourself does not need a kit: branch, commit, pull request (squash and merge), as in docs/TEAM_STEPS.txt Part 2.
+  When a new batch of prepared work arrives as a zip, it is a new release kit with the same script and a list of steps and
+  owners (kit/steps.json). The routine is the same: --list, --mine, git push, release pull request with a merge commit, tag.
+
+IF A STEP FAILS
+  * The script stops with "STOPPED": it changed nothing. Do what it says.
+  * Tests failed after your files were copied: the script puts your files back and does not commit. Send the last 20 lines
+    of the output to the chat. Do not push anything.
+  * A step is not ready ("waiting for ..."): the person before you has not pushed yet. Ask in the chat.
+  * Somebody has not done their step 24 hours after it became ready: Himanshu applies it under his own name
+    (apply_step.py ... --owner-ok), and the contribution table says so. Nobody else's name is ever used.

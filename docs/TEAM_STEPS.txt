@@ -1,0 +1,172 @@
+TEAM STEPS - how each of us gets real commits into the repo
+============================================================
+
+Repo: https://github.com/himanshuarora2k5/uni-capstone
+Everyone commits under their OWN GitHub account. Nobody pushes to main. Everything goes through a pull request (PR).
+The release flow and who pushed what in v0.2.0 to v0.4.0: docs/PUSH_PLAN.txt.
+
+Versions v0.2.0, v0.3.0 and v0.4.0 are already on GitHub: each commit in them was pushed by the person whose part of the project it is.
+The commits described below are your NEXT ones (release v0.4.1). Each person makes TWO more commits (two small PRs; Himanshu's own PR is optional), and may add a third as a stretch:
+  1. STARTER PR   - files already prepared for you in this pack, so it takes about 30 minutes.
+  2. YOUR OWN PR  - one small thing that only you write (described in your card below).
+  3. STRETCH      - optional, only after 1 and 2 are merged: one real piece built on the workspace mode (docs/TASKS.md).
+The starter files are prepared for you so the first PR is quick. Read them and run them until you can explain
+them. The second PR is yours alone, and it is what you will talk about in the viva.
+Be honest in the PR text: say that the starter files were prepared for you and what YOU did on top.
+
+DATES (v0.2.0 to v0.4.0 are pushed Thu 3 to Sat 5 Dec; this file starts after the v0.4.0 tag is on GitHub)
+  Sun 6 Dec     starter PR open, reviewed and merged
+  Mon 7 Dec     your own PR merged. FREEZE at 21:00: nothing is merged after this, the report and slides take their
+                numbers from main. Stretch items are future scope, unless one is finished before the freeze.
+  Tue 8, Wed 9  rehearsal.    Thu 10 Dec: viva (ETP), if the supervisor agrees.
+  If you are short of time, the order of importance is: starter PR, then your own PR, then stretch.
+
+
+PART 1: SETUP (everyone, once, about 15 minutes)
+------------------------------------------------
+1. Accept the invitation email from GitHub (Himanshu sends it after you give him your GitHub username).
+2. Have Python 3.10 or newer and git installed. Check:   python --version     git --version
+   (On Windows, if "python" is not found, use "py" instead.)
+3. Tell git who you are. The email MUST be the one on your GitHub account, or the commit will not count as yours:
+     git config --global user.name  "Your Name"
+     git config --global user.email "your-github-email@example.com"
+4. Get the code and check it works:
+     git clone https://github.com/himanshuarora2k5/uni-capstone
+     cd uni-capstone
+     python -m venv .venv
+     Windows:       .venv\Scripts\activate          Mac/Linux:   source .venv/bin/activate
+     pip install -r requirements.txt
+     python -m unittest discover -s tests -t .
+   Expected last line:  OK (skipped=1)      (191 tests)
+   If you already ran the release kit, this passed on your machine once; run it again after git pull. A failure on
+   Windows or Mac is a real finding: copy the last 30 lines of the output into the chat.
+5. See what it does (3 minutes), in two terminal windows (activate the venv in both):
+     python -m leastpriv -C shop-demo init --application shop
+     python -m leastpriv -C shop-demo ui                                        (window 1: opens the browser)
+     python -m leastpriv -C shop-demo record -- python samples/demo_client.py   (window 2)
+     python -m leastpriv -C shop-demo status
+   Watch the Project tab in the browser fill up while the command runs. Then click "Draft from the evidence" and
+   Approve. That is the whole idea of the project: watch an app, write down what it needs, then enforce only that.
+   The full demo script is docs/DEMO.md. The folder shop-demo is ignored by git; delete it when you are done.
+6. Read docs/ARCHITECTURE.md (10 minutes).
+
+
+PART 2: YOUR STARTER PR (commit 1)
+----------------------------------
+Replace NAME and BRANCH with the values in your card below.
+
+1. Make your branch from the latest main:
+     git checkout main
+     git pull
+     git checkout -b BRANCH
+2. Unzip this pack. Open your folder inside "starter-pack" (pranav, sanyam, ...). Copy the CONTENTS of that folder
+   into the root of your clone, so that  leastpriv/...  tests/...  samples/...  land inside the repo's own
+   leastpriv, tests, samples folders. (Do not paste the folder called "pranav" into the repo.)
+3. Open CHANGELOG.md, find your lane heading under "## [Unreleased]", and replace the line "- (nothing yet)" with
+   your line from README.txt.
+4. READ the files you copied. Then run your own test with details:
+     python -m unittest tests.TESTFILE -v
+   and then the full suite:
+     python -m unittest discover -s tests -t .
+   Everything must say OK.
+5. Commit and push:
+     git add -A
+     git commit -m "COMMIT MESSAGE"
+     git push -u origin BRANCH
+6. On GitHub open the repo. Click "Compare & pull request". Fill the checklist in the box. In "What and why" write
+   2 or 3 sentences IN YOUR OWN WORDS: what the new file does and what you ran to check it.
+7. Ask your reviewer (below) to open the PR, read the changed files and click Approve.
+   Himanshu then merges it with "Squash and merge".
+8. Review the PR of the person you were assigned to review. Reviewing means: open "Files changed", read it, pull
+   their branch and run the tests, then leave at least one real comment or question, then Approve.
+
+Who reviews whom:
+   Sanyam's PR  -> Pranav      Pranav's PR  -> Vansham     Vansham's PR -> Gurpreet
+   Gurpreet's   -> Rhythm      Rhythm's PR  -> Sanyam      Himanshu's   -> Pranav
+
+Your own PR (commit 2) goes the same way: new branch from the latest main (git checkout main, git pull, ...),
+your own work, the same checklist, the same reviewer. Merge main into your branch first if GitHub says "conflict"
+(see the end of this file).
+
+
+PART 3: YOUR CARD (each person; the role in brackets is the member role from the paper)
+------------------------------------------------------------
+
+HIMANSHU  (M1 sandbox and recorder, plus release and integration)
+  Branch: docs/team-file               Commit message: "docs: add TEAM.md"
+  Fill in the GitHub usernames in docs/TEAM.md (from the group chat), set CODEOWNERS (uncomment and fill),
+  merge the others' PRs with "Squash and merge", tag v0.4.1 (and v0.4.2 if there is one), publish the releases.
+  YOUR OWN PR (optional, branch feat/recorder-proxy-edges, about 1 hour): new file tests/test_proxy_edges.py. Send the proxy
+    four odd requests (an IPv6 host in a CONNECT line, a port other than 443, a request with a large body, a malformed first
+    line) and write down in the test names what it does for each. If one case misbehaves, that is a finding for the
+    paper's limits; fix it only if the fix is small.
+  Explain in one minute (viva): the whole pipeline, record -> normalise -> evidence log -> contract -> enforce.
+
+SANYAM  (M2 log engine and formats)
+  Branch: feat/engine-nginx-format      Test file: test_formats_nginx      Commit message: "formats: add nginx_access log format"
+  What the starter does: teaches the log reader to understand web-server (nginx / Apache) access lines.
+  YOUR OWN PR (branch feat/engine-ocsf-check, about 1 hour):
+    - The format file says its attribute names are "a first guess". Go to https://schema.ocsf.io and check each name
+      used in leastpriv/formats/nginx_access.json (metadata.original_time, src_endpoint.ip,
+      http_request.http_method, http_request.url.path, http_response.code).
+    - Change the "description" in the JSON to say which names you verified and which are different, with the OCSF
+      class you checked them against. If one is wrong, fix the mapping and the test.
+    - Add one more test line of your own: a 404 with size "-" (a dash).
+  STRETCH (docs/TASKS.md): OCSF severity from the Apache level, and an epoch time.
+  Explain in one minute (viva): how a raw text line becomes a structured record, and what "fallback" does when
+  no format matches.
+
+PRANAV  (M3 integrity and provenance)
+  Branch: feat/integrity-random-tests   Test file: test_integrity_random   Commit message: "tests: randomized tamper tests for the hash chain"
+  What the starter does: damages a log in random ways 150 times and checks the verifier always notices.
+  YOUR OWN PR (branch feat/integrity-edges, about 1 hour):
+    - The random tests never EDIT or DELETE the very first entry (index 0) or the very last entry. Write tests for
+      an edit of the first entry, an edit of the last entry, and deleting the last entry.
+    - Run them. Write down in the test names what actually happens (detected or not, and at which index). If one
+      result surprises you, tell Himanshu in the chat BEFORE opening the PR: it is a finding, not a failure.
+  STRETCH (docs/TASKS.md): an fsync option for the evidence log, and verify-on-resume.
+  Explain in one minute (viva): why changing or deleting a record is caught, and why cutting records off the
+  end is only caught by the anchor kept outside the log.
+
+VANSHAM  (M4 contract generator and enforcer)
+  Branch: feat/contract-diff            Test file: test_contract_diff      Commit message: "contract: add diff between two contracts"
+  What the starter does: compares two contracts and lists what was added and removed.
+  YOUR OWN PR (branch feat/contract-diff-more, about 1 hour):
+    - Add tests for: only actions changed; only domains changed; a contract compared with an empty one.
+    - Decide and document what happens with wildcard domains such as "*.cdn.example": today they are compared as
+      text (after lower-casing and removing a trailing dot), not as patterns. Add a test that shows it, and one sentence in the docstring.
+  STRETCH (docs/TASKS.md): a "leastpriv contract diff A B" command and a plain-text summary in "contract show".
+  Explain in one minute (viva): what a contract is, and why a reviewer needs to see a diff before approving.
+
+GURPREET  (M5 drift detection and dashboard)
+  Branch: feat/watcher-metrics          Test file: test_watcher_metrics    Commit message: "watcher: render a drift report as Prometheus text"
+  What the starter does: turns a drift report into the text format that Prometheus reads.
+  YOUR OWN PR (branch feat/watcher-metrics-unique, about 1 hour):
+    - Add a third metric: how many DIFFERENT destinations or actions drifted, per type. DriftReport has a method
+      unique() that gives (type, value, count). Use it, add the HELP and TYPE lines like the other metrics, and
+      extend the exact-output test.
+  STRETCH (docs/TASKS.md): "leastpriv watch --metrics-out FILE" and a draft Grafana alert rule.
+  Explain in one minute (viva): what Prometheus is and how a drift report becomes a number on a graph.
+
+RHYTHM  (M6 AI layer and benchmarks)
+  Branch: feat/benchmarks-cloudtrail-sample   Test file: test_cloudtrail_samples   Commit message: "samples: bigger CloudTrail sample with tests"
+  What the starter does: a made-up CloudTrail export (5 events) and tests that the reader understands it.
+  YOUR OWN PR (branch feat/benchmarks-iam-gap, about 1 hour):
+    - samples/cloudtrail/README.md has a table of two CloudTrail event names that are NOT the same as the IAM
+      permission needed (ListObjectsV2 needs s3:ListBucket, HeadObject needs s3:GetObject).
+    - Check those two rows in the AWS documentation ("Service Authorization Reference", docs.aws.amazon.com).
+      Find TWO more event names (any service) where the name differs from the permission. Add them to the
+      table with the link you used. If you find one of the first two rows is wrong, correct it.
+  STRETCH (docs/TASKS.md): run three real open-source apps' own tests through "leastpriv record" and compare. This is
+  the one stretch that gives the paper a result on real software: if you do only one stretch, make it this.
+  Explain in one minute (viva): what CloudTrail is, and why an event name is not always the permission.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+* A test fails after you copied the files: paste the last 20 lines of the output in the group chat.
+* "git push" says rejected or asks for a login: say so in the chat; Himanshu checks you are on the repo.
+* You copied files to the wrong place: run  git status , delete the stray files, copy again.
+* The PR says "merge conflict": run  git checkout main && git pull && git checkout BRANCH && git merge main , fix the
+  file git marks (usually CHANGELOG.md: keep both lines), then  git add -A && git commit && git push .
+* Never use "git push --force". Never commit .venv, a shop-demo folder, or any real passwords or account numbers.
